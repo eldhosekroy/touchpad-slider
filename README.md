@@ -2,6 +2,8 @@
 
 Control volume, brightness and video playback by sliding a finger along the edge of your laptop touchpad (trackpad). A small, lightweight app for Windows 10 and 11.
 
+### [⬇ Download TouchpadSlider.exe](https://github.com/eldhosekroy/touchpad-slider/raw/main/TouchpadSlider.exe)
+
 <img src="Promo_Video/Cover_Image.png" alt="Touchpad Slider: give your touchpad 3 sliders" width="300">
 
 | Edge | Slide | What it does |
@@ -18,9 +20,10 @@ Control volume, brightness and video playback by sliding a finger along the edge
 
 ## Download and use
 
-1. Download `TouchpadSlider.zip` from [Releases](../../releases).
-2. Right-click it and choose **Extract All**.
-3. Move `TouchpadSlider.exe` to a folder where you will keep it, then double-click it. An "i" icon appears near the clock.
+1. Download [`TouchpadSlider.exe`](https://github.com/eldhosekroy/touchpad-slider/raw/main/TouchpadSlider.exe).
+2. Move it to a folder where you will keep it, then double-click it. An "i" icon appears near the clock.
+
+Prefer a zip? Get `TouchpadSlider.zip` from [Releases](../../releases/latest).
 
 Windows may warn that the app is from an unknown publisher, because it isn't signed. You can read all the code in [`TouchpadSlider.cs`](TouchpadSlider.cs) and build it yourself.
 

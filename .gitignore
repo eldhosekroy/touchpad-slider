@@ -1,3 +1,4 @@
-# Built files are shared through GitHub Releases
+# The app itself is included; the zip is shared through GitHub Releases
 *.exe
+!/TouchpadSlider.exe
 *.zip
