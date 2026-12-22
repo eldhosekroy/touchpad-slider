@@ -2,3 +2,5 @@
 *.exe
 !/TouchpadSlider.exe
 *.zip
+
+__pycache__/

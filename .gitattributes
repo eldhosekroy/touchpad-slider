@@ -1,0 +1,2 @@
+# Linux needs these line endings
+*.py text eol=lf
