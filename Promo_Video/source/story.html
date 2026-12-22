@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Touchpad Slider story</title>
+<style>body{margin:0;background:#000}canvas{display:block;height:100vh}</style>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+// Every frame is a pure function of time, so stills, preview and the final render always match.
+const W = 1080, H = 1920, FPS = 60, LENGTH = 32;
+const cv = document.getElementById('c'), g = cv.getContext('2d', { alpha: false });
+const INK = '#121116', CREAM = '#FFF5E6', ORANGE = '#FF5A36', YELLOW = '#FFC62E', BLUE = '#4A6CFF';
+const FONT = '"Segoe UI Variable Display","Segoe UI"';
+const LEFT = 110;
+
+// ---------- helpers ----------
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const span = (t, a, b) => clamp((t - a) / (b - a));
+const outExpo = t => t >= 1 ? 1 : 1 - Math.pow(2, -10 * t);
+const inOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const outBack = t => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
+function keys(t, list, ease = inOut) {
+  if (t <= list[0][0]) return list[0][1];
+  for (let i = 1; i < list.length; i++)
+    if (t <= list[i][0]) return lerp(list[i - 1][1], list[i][1], ease(span(t, list[i - 1][0], list[i][0])));
+  return list[list.length - 1][1];
+}
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, t) => { const p = rgb(a), q = rgb(b); return `rgb(${p.map((v, i) => Math.round(lerp(v, q[i], clamp(t)))).join(',')})`; };
+const alpha = (h, a) => `rgba(${rgb(h).join(',')},${clamp(a)})`;
+function rr(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+
+// ---------- type ----------
+// Letters rise out of a hidden line, one after another.
+function rise(text, x, y, size, weight, color, t, t0, opts = {}) {
+  const { stagger = .028, dur = .7, out = 99 } = opts;
+  if (t < t0 || t > out + .4) return;
+  g.save();
+  g.font = `${weight} ${size}px ${FONT}`;
+  g.letterSpacing = `${-size * .025}px`;
+  g.fillStyle = color; g.textBaseline = 'alphabetic';
+  g.beginPath(); g.rect(0, y - size * .98, W, size * 1.27); g.clip();
+  const gone = Math.pow(span(t, out, out + .3), 3);
+  for (let i = 0; i < text.length; i++) {
+    const p = outExpo(span(t, t0 + i * stagger, t0 + i * stagger + dur));
+    const dx = g.measureText(text.slice(0, i + 1)).width - g.measureText(text[i]).width;   // keeps kerning
+    g.fillText(text[i], x + dx, y + (1 - p) * size * 1.25 - gone * size * 1.3);
+  }
+  g.restore();
+}
+function label(text, x, y, size, weight, color, align = 'left') {
+  g.save();
+  g.font = `${weight} ${size}px ${FONT}`; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle';
+  g.fontVariantCaps = 'normal';
+  g.fillText(text, x, y); g.restore();
+}
+
+// ---------- icons ----------
+function speaker(x, y, s, color, level) {
+  g.save(); g.translate(x, y); g.scale(s, s); g.strokeStyle = g.fillStyle = color; g.lineWidth = 2.4; g.lineCap = g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(-12, -4); g.lineTo(-7, -4); g.lineTo(0, -10); g.lineTo(0, 10); g.lineTo(-7, 4); g.lineTo(-12, 4); g.closePath(); g.stroke();
+  [[5, .05], [9.5, .35], [14, .65]].forEach(([r, at]) => { g.globalAlpha = lerp(.25, 1, span(level, at, at + .12)); g.beginPath(); g.arc(0, 0, r, -.8, .8); g.stroke(); });
+  g.restore();
+}
+function sun(x, y, s, color, level) {
+  g.save(); g.translate(x, y); g.scale(s, s); g.strokeStyle = color; g.lineWidth = 2.4; g.lineCap = 'round';
+  g.beginPath(); g.arc(0, 0, 5.4, 0, 7); g.stroke();
+  const len = lerp(.4, 4.4, level);
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.beginPath(); g.moveTo(Math.cos(a) * 9.6, Math.sin(a) * 9.6); g.lineTo(Math.cos(a) * (9.6 + len), Math.sin(a) * (9.6 + len)); g.stroke(); }
+  g.restore();
+}
+function arrows(x, y, s, color, dir) {
+  g.save(); g.translate(x, y); g.scale(s * dir, s); g.fillStyle = g.strokeStyle = color; g.lineJoin = 'round'; g.lineWidth = 2;
+  for (const o of [-11, 0]) { g.beginPath(); g.moveTo(o, -7); g.lineTo(o + 10, 0); g.lineTo(o, 7); g.closePath(); g.fill(); g.stroke(); }
+  g.restore();
+}
+
+// ---------- the story ----------
+// 0 hook | 2.5 the problem | 6.5 "so I built this" | 9 volume | 12 brightness | 15 video | 18 version 1 vs now | 22 how to get it | 27.5 your turn
+const GREY = '#8D8A99';
+const volume = t => t < 5 ? keys(t, [[0, .3], [.65, .92], [.95, .92], [1.55, .18], [1.7, .18], [2.3, .8]])
+                          : keys(t, [[9.5, .3], [10.15, .9], [10.35, .9], [10.95, .15], [11.1, .15], [11.6, .75]]);
+const bright = t => keys(t, [[12.5, .2], [13.15, .95], [13.35, .95], [13.95, .15], [14.1, .15], [14.6, .85]]);
+const seek   = t => keys(t, [[15.5, .12], [16.2, .72], [16.4, .72], [16.95, .3], [17.1, .3], [17.6, .88]]);
+const wave   = t => .5 - .42 * Math.cos((t - 18.5) * Math.PI * 1.25);
+// Key presses get faster and more desperate
+const TAPS = (() => { const l = []; let t = 3.3, gap = .3, i = 0; const order = [1, 1, 1, 0, 0, 3, 3, 2, 5, 5, 4, 1, 0, 3, 5, 2, 1, 4]; while (t < 6.4) { l.push([t, order[i++ % order.length]]); t += gap; gap = Math.max(.085, gap * .9); } return l; })();
+
+function fit(text, weight, max, width = 860) {
+  g.save(); g.font = `${weight} 100px ${FONT}`; g.letterSpacing = '-2.5px'; const w = g.measureText(text).width; g.restore();
+  return Math.min(max, 100 * width / w);
+}
+const at0 = -9;   // already on screen at the first frame
+
+// ---------- touchpad and finger ----------
+function pad(x, y, w, lit = {}, opts = {}) {
+  const h = w / 1.742, r = w * .05, s = w / 860, k = w * .075, gap = opts.gap ? k * 1.18 : 0;
+  g.save(); g.shadowColor = 'rgba(0,0,0,.38)'; g.shadowBlur = 70 * s; g.shadowOffsetY = 34 * s; rr(x, y, w, h, r); g.fillStyle = '#1D1C23'; g.fill(); g.restore();
+  g.save(); rr(x, y, w, h, r); g.clip();
+  const sheen = g.createLinearGradient(0, y, 0, y + h); sheen.addColorStop(0, '#2E2D37'); sheen.addColorStop(1, '#1B1A20'); g.fillStyle = sheen; g.fillRect(x, y, w, h);
+  const strip = (v, color, sx, sy, sw, sh, up) => {
+    if (v == null) return;
+    g.fillStyle = color; g.globalAlpha = .24; g.fillRect(sx, sy, sw, sh); g.globalAlpha = 1;
+    if (up) g.fillRect(sx, sy + sh * (1 - v), sw, sh * v); else g.fillRect(sx, sy, sw * v, sh);
+  };
+  strip(lit.b, opts.color || BLUE, x, y + h - k, w, k, false);
+  strip(lit.r, opts.color || ORANGE, x + w - k, y, k, h - gap, true);
+  strip(lit.l, opts.color || YELLOW, x, y, k, h - gap, true);
+  g.restore();
+  g.lineWidth = Math.max(2, 4 * s); g.strokeStyle = alpha(CREAM, .2); rr(x, y, w, h, r); g.stroke();
+}
+function finger(x, y, w, side, f, t, on, off) {
+  if (t < on || t > off + .25) return;
+  const h = w / 1.742, s = w / 860, m = w * .0375;
+  const spot = v => { const u = lerp(.07, .93, v); return side === 'b' ? [x + w * u, y + h - m] : [side === 'r' ? x + w - m : x + m, y + h * (1 - u)]; };
+  const press = (on < 0 ? 1 : outBack(span(t, on, on + .25))) * (1 - inOut(span(t, off, off + .25)));
+  for (let i = 16; i > 0; i--) { const [a, b] = spot(f(Math.max(0, t - i * .01))); g.beginPath(); g.arc(a, b, Math.max(0, 40 * s * press * (1 - i / 24)), 0, 7); g.fillStyle = `rgba(255,255,255,${.05 * press})`; g.fill(); }
+  const [a, b] = spot(f(t)), ring = span(t, on + .12, on + .7);
+  if (ring > 0 && ring < 1) { g.beginPath(); g.arc(a, b, (42 + 90 * outExpo(ring)) * s, 0, 7); g.lineWidth = 6 * s * (1 - ring); g.strokeStyle = `rgba(255,255,255,${.9 * (1 - ring)})`; g.stroke(); }
+  g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 26 * s; g.shadowOffsetY = 10 * s; g.beginPath(); g.arc(a, b, Math.max(0, 43 * s * press), 0, 7); g.fillStyle = '#fff'; g.fill(); g.restore();
+}
+function popup(t, t0, value, color, icon, y0 = 1356) {
+  const p = t0 < 0 ? 1 : outBack(span(t, t0, t0 + .35)); if (p <= 0) return;
+  const w = 640, h = 124, x = (W - w) / 2, y = y0 + (1 - p) * 60;
+  g.save(); g.globalAlpha = t0 < 0 ? 1 : span(t, t0, t0 + .12);
+  g.shadowColor = 'rgba(0,0,0,.3)'; g.shadowBlur = 50; g.shadowOffsetY = 20; rr(x, y, w, h, 28); g.fillStyle = '#1D1C23'; g.fill(); g.shadowColor = 'transparent';
+  icon(x + 72, y + h / 2, 1.9, '#fff', value);
+  const x0 = x + 136, x1 = x + w - 142; g.lineCap = 'round'; g.lineWidth = 13;
+  for (const [c, e] of [['rgba(255,255,255,.2)', x1], [color, lerp(x0, x1, value)]]) { g.strokeStyle = c; g.beginPath(); g.moveTo(x0, y + h / 2); g.lineTo(e, y + h / 2); g.stroke(); }
+  label(String(Math.round(value * 100)), x + w - 72, y + h / 2 + 2, 50, 600, '#fff', 'center'); g.restore();
+}
+
+// ---------- 1. hook: the result, straight away ----------
+function sceneHook(t) {
+  const v = volume(t);
+  g.fillStyle = '#D9401F'; g.fillRect(0, 0, W, H); g.fillStyle = ORANGE; g.fillRect(0, H * (1 - v), W, H * v);
+  rise('Stop pressing', LEFT - 4, 440, 136, 600, INK, t, at0);
+  rise('volume keys.', LEFT - 4, 610, 148, Math.round(lerp(450, 850, v)), INK, t, at0);
+  pad(LEFT, 810, 860, { r: v }); finger(LEFT, 810, 860, 'r', volume, t, -1, 9);
+  popup(t, -1, v, ORANGE, speaker);
+}
+
+// ---------- 2. the problem ----------
+const KEYS = [
+  (x, y, c) => speaker(x + 6, y, 3.6, c, .1), (x, y, c) => speaker(x, y, 3.6, c, 1), (x, y, c) => sun(x, y, 3.4, c, .1),
+  (x, y, c) => sun(x, y, 3.4, c, 1), (x, y, c) => arrows(x, y, 3.6, c, -1), (x, y, c) => arrows(x, y, 3.6, c, 1),
+];
+const KEYCOLOR = [ORANGE, ORANGE, YELLOW, YELLOW, BLUE, BLUE];
+function keycaps(t) {
+  for (let i = 0; i < 6; i++) {
+    const col = i % 3, row = i / 3 | 0, x = LEFT + col * 295, y = 720 + row * 300;
+    const p = outBack(span(t, 2.62 + i * .05, 3.0 + i * .05)); if (p <= 0) continue;
+    let down = 0, hot = 0; for (const [tt, k] of TAPS) if (k === i && t >= tt) { down = Math.max(down, 1 - span(t, tt + .03, tt + .13)); hot = Math.max(hot, 1 - span(t, tt + .05, tt + .35)); }
+    const f = Math.max(0, t - 6.5 - ((i * 7) % 6) * .035), side = [-1, .3, 1, -.6, .5, .9][i];   // then they all fall off
+    g.save(); g.translate(x + 135 + side * 260 * f, y + 125 - 420 * f + 2600 * f * f); g.rotate(side * f * 2.4); g.scale(p, p);
+    rr(-135, -105, 270, 250, 40); g.fillStyle = '#C9BEAC'; g.fill();
+    rr(-135, -125 + down * 22, 270, 246, 40); g.fillStyle = '#FFFFFF'; g.fill(); if (hot > 0) { g.globalAlpha = hot; g.fillStyle = KEYCOLOR[i]; g.fill(); g.globalAlpha = 1; }
+    KEYS[i](0, -2 + down * 22, INK); g.restore();
+  }
+  // Every press leaves a little "tap"
+  TAPS.forEach(([tt, k], n) => {
+    const a = span(t, tt, tt + .55); if (a <= 0 || a >= 1) return;
+    const x = LEFT + (k % 3) * 295 + 135 + ((n * 53) % 120 - 60), y = 700 + (k / 3 | 0) * 300 - 38 * outExpo(a);
+    g.save(); g.translate(x, y); g.rotate(((n * 37) % 40 - 20) / 100); g.globalAlpha = 1 - a * a; label('tap', 0, 0, 60, 800, INK, 'center'); g.restore();
+  });
+}
+function sceneProblem(t) {
+  g.fillStyle = CREAM; g.fillRect(0, 0, W, H);
+  const n = TAPS.filter(x => x[0] <= t).length, jitter = span(t, 5, 6.4) * (t < 6.5 ? 1 : 0);
+  g.save(); g.translate(Math.sin(t * 91) * 7 * jitter, Math.cos(t * 77) * 7 * jitter);
+  rise('I got tired', LEFT - 4, 420, 164, 750, INK, t, 2.55, { stagger: .02, dur: .5, out: 6.45 });
+  rise('of doing this.', LEFT - 2, 575, 128, 600, INK, t, 2.75, { stagger: .016, dur: .5, out: 6.48 });
+  keycaps(t);
+  if (n && t < 6.7) { g.globalAlpha = 1 - span(t, 6.5, 6.7); label(`${n} ${n === 1 ? 'tap' : 'taps'}`, LEFT + 2, 1400, 84, 800, INK); label('just for one video', LEFT + 330, 1406, 50, 400, '#6E675B'); }
+  g.restore();
+}
+
+// ---------- 3. so I built this ----------
+function sceneBuilt(t) {
+  const ink = c => {
+    g.fillStyle = c ? INK : CREAM; g.fillRect(0, 0, W, H);
+    rise('So I built', LEFT - 4, 440, 176, 700, c ? CREAM : INK, t, 6.75, { stagger: .024, dur: .5 });
+    rise('this.', LEFT - 4, 650, 236, 850, c ? CREAM : INK, t, 7.45, { stagger: .04, dur: .45 });
+  };
+  ink(false); keycaps(t);
+  if (t >= 8) {
+    g.save(); g.beginPath(); g.arc(W / 2, 1057, 2300 * Math.pow(span(t, 8, 8.4), 1.6) + 1, 0, 7); g.clip(); ink(true); g.restore();
+  }
+  const land = span(t, 7.72, 8);
+  if (land > 0) {
+    const s = lerp(2.4, 1, land * land), q = Math.max(0, 1 - (t - 8) * 3), kick = t >= 8 ? Math.sin((t - 8) * 60) * 16 * q : 0;
+    g.save(); g.globalAlpha = span(land, 0, .4); g.translate(W / 2, 1057 + kick); g.scale(s, s); g.translate(-W / 2, -1057);
+    const up = a => t < a ? null : outExpo(span(t, a, a + .4));
+    pad(LEFT, 810, 860, { r: up(8.05), l: up(8.25), b: up(8.45) }, { gap: true }); g.restore();
+  }
+}
+
+// ---------- 4. the three edges ----------
+function sceneVolume(t) {
+  const v = volume(t); g.fillStyle = '#D9401F'; g.fillRect(0, 0, W, H); g.fillStyle = ORANGE; g.fillRect(0, H * (1 - v), W, H * v);
+  rise('Right edge?', LEFT, 400, 92, 500, INK, t, 9.0, { stagger: .012, dur: .5 });
+  rise('Volume.', LEFT - 8, 620, 232, Math.round(lerp(300, 850, v)), INK, t, 9.2, { dur: .5 });
+  pad(LEFT, 810, 860, { r: v }); finger(LEFT, 810, 860, 'r', volume, t, 9.25, 11.7); popup(t, 9.4, v, ORANGE, speaker);
+}
+function sceneBright(t) {
+  const v = bright(t); g.fillStyle = mix('#A87600', '#FFCB38', v); g.fillRect(0, 0, W, H);
+  g.fillStyle = mix('#B58105', '#FFE07A', v); g.beginPath(); g.arc(W / 2, 1057, lerp(420, 900, v), 0, 7); g.fill();
+  rise('Left edge?', LEFT, 400, 92, 500, INK, t, 12.0, { stagger: .012, dur: .5 });
+  rise('Brightness.', LEFT - 4, 600, 166, Math.round(lerp(300, 850, v)), INK, t, 12.2, { stagger: .02, dur: .5 });
+  pad(LEFT, 810, 860, { l: v }); finger(LEFT, 810, 860, 'l', bright, t, 12.25, 14.7); popup(t, 12.4, v, YELLOW, sun);
+}
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function sceneSeek(t) {
+  const v = seek(t); g.fillStyle = '#2843D6'; g.fillRect(0, 0, W, H); g.fillStyle = BLUE; g.fillRect(0, 0, W * v, H);
+  rise('Bottom edge?', LEFT, 350, 84, 500, CREAM, t, 15.0, { stagger: .012, dur: .5 });
+  rise('Skip the intro.', LEFT - 2, 500, 134, 750, CREAM, t, 15.2, { stagger: .014, dur: .45, out: 16.28 });
+  rise('Missed it? Back.', LEFT - 2, 500, 118, 750, CREAM, t, 16.42, { stagger: .01, dur: .4, out: 16.98 });
+  rise('And forward.', LEFT - 2, 500, 146, 750, CREAM, t, 17.1, { stagger: .012, dur: .4 });
+  player(t, v, 15.1, t > 16.38 && t < 17.05);
+  pad(LEFT, 990, 860, { b: v }); finger(LEFT, 990, 860, 'b', seek, t, 15.25, 17.7);
+}
+function player(t, v, t0, back) {
+  const p = outExpo(span(t, t0, t0 + .6)); if (p <= 0) return;
+  const w = 860, h = 400, x = LEFT, y = 560 + (1 - p) * 260;
+  g.save(); g.globalAlpha = span(t, t0, t0 + .2);
+  g.shadowColor = 'rgba(0,0,0,.32)'; g.shadowBlur = 60; g.shadowOffsetY = 26;
+  rr(x, y, w, h, 30); g.fillStyle = INK; g.fill(); g.shadowColor = 'transparent';
+  g.save(); rr(x, y, w, h, 30); g.clip();
+  // A little road trip that really does move with the position
+  const sky = g.createLinearGradient(0, y, 0, y + h), noon = 1 - Math.abs(v - .5) * 2;
+  sky.addColorStop(0, mix(v < .5 ? '#6B4FA8' : '#2F2B72', '#6FC3F2', noon)); sky.addColorStop(1, mix(v < .5 ? '#FFB08A' : '#FF7E5F', '#D9F1FA', noon));
+  g.fillStyle = sky; g.fillRect(x, y, w, h);
+  g.fillStyle = mix('#FFD9A0', '#FFF6D6', noon); g.beginPath(); g.arc(x + w * lerp(.08, .92, v), y + 250 - Math.sin(v * Math.PI) * 185, 40, 0, 7); g.fill();
+  const hills = (speed, base, amp, wave, color) => {
+    g.fillStyle = color; g.beginPath(); g.moveTo(x, y + h);
+    for (let i = 0; i <= w; i += 8) { const a = (i + v * speed) / wave; g.lineTo(x + i, y + base - (Math.sin(a) * .6 + Math.sin(a * 2.3 + 1) * .4) * amp); }
+    g.lineTo(x + w, y + h); g.fill();
+  };
+  hills(260, 235, 46, 120, mix('#6A5C99', '#8CC0A8', noon));
+  hills(700, 275, 30, 90, mix('#473F7A', '#4E9A7C', noon));
+  g.fillStyle = '#2B2A33'; g.fillRect(x, y + 296, w, h);
+  g.fillStyle = alpha(CREAM, .75);
+  for (let i = -1; i < 9; i++) g.fillRect(x + i * 120 - (v * 2600) % 120, y + 330, 62, 6);
+  // Van
+  const cx = x + 330, cy = y + 296 + Math.sin(v * 160) * 1.5;
+  g.fillStyle = ORANGE; rr(cx - 84, cy - 78, 168, 70, [22, 34, 12, 12]); g.fill();
+  g.fillStyle = CREAM; g.fillRect(cx - 84, cy - 34, 168, 9);
+  g.fillStyle = '#26323F'; for (const wx of [-68, -18]) { rr(cx + wx, cy - 66, 40, 26, 6); g.fill(); } rr(cx + 32, cy - 66, 40, 26, [6, 18, 6, 6]); g.fill();
+  for (const wx of [-46, 46]) {
+    g.save(); g.translate(cx + wx, cy - 6); g.rotate(v * 2600 / 20); g.fillStyle = '#15141A'; g.beginPath(); g.arc(0, 0, 20, 0, 7); g.fill();
+    g.fillStyle = CREAM; g.beginPath(); g.arc(0, 0, 8, 0, 7); g.fill(); g.fillStyle = '#15141A'; g.fillRect(-1.5, -8, 3, 16); g.restore();
+  }
+  // Controls
+  const shade = g.createLinearGradient(0, y + h - 150, 0, y + h); shade.addColorStop(0, 'rgba(10,9,14,0)'); shade.addColorStop(1, 'rgba(10,9,14,.9)');
+  g.fillStyle = shade; g.fillRect(x, y + h - 150, w, 150);
+  g.restore();
+  const by = y + h - 40, x0 = x + 104, x1 = x + w - 236;
+  arrows(x + 54, by, 1.75, '#fff', back ? -1 : 1);
+  g.lineCap = 'round'; g.lineWidth = 10; g.strokeStyle = 'rgba(255,255,255,.3)'; g.beginPath(); g.moveTo(x0, by); g.lineTo(x1, by); g.stroke();
+  g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(x0, by); g.lineTo(lerp(x0, x1, v), by); g.stroke();
+  label(`${clock(v * 200)} / 3:20`, x + w - 32, by + 1, 38, 600, '#fff', 'right');
+  g.restore();
+}
+
+// ---------- 5. version 1 against now ----------
+function sceneVersions(t) {
+  g.fillStyle = INK; g.fillRect(0, 0, W, H);
+  rise('Version 1?', LEFT - 2, 400, 104, 500, CREAM, t, 18.05, { stagger: .014, dur: .5, out: 19.82 });
+  rise('So laggy.', LEFT - 4, 560, 176, 800, CREAM, t, 18.3, { stagger: .02, dur: .5, out: 19.86 });
+  rise('Fixed it.', LEFT - 2, 400, 104, 500, CREAM, t, 20.0, { stagger: .014, dur: .45 });
+  rise('Butter smooth.', LEFT - 4, 560, 125, 800, CREAM, t, 20.2, { stagger: .014, dur: .45 });
+  const row = (y, name, color, shown, t0, fade) => {
+    const p = outExpo(span(t, t0, t0 + .6)); if (p <= 0) return;
+    g.save(); g.globalAlpha = fade; g.translate((1 - p) * 700, 0);
+    pad(LEFT, y, 540, { r: shown }, { color }); finger(LEFT, y, 540, 'r', wave, t, t0 + .2, 40);
+    label(name, 700, y + 52, 46, 600, color); label(String(Math.round(shown * 100)), 694, y + 172, 190, 800, CREAM); g.restore();
+  };
+  // Version 1: reacts late and jumps in chunks
+  row(690, 'Version 1', GREY, Math.round(wave(Math.floor((t - .3) * 5) / 5) * 5) / 5, 18.3, lerp(1, .35, span(t, 19.9, 20.2)));
+  row(1080, 'Now', ORANGE, wave(t), 20.0, 1);
+}
+
+// ---------- 6. how to get it ----------
+function cursor(x, y, s) { g.save(); g.translate(x, y); g.scale(s, s); g.beginPath(); [[0, 0], [0, 34], [8, 27], [13, 39], [19, 36], [14, 25], [25, 25]].forEach(([a, b], i) => i ? g.lineTo(a, b) : g.moveTo(a, b)); g.closePath(); g.lineJoin = 'round'; g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = INK; g.fill(); g.restore(); }
+function sceneInstall(t) {
+  g.fillStyle = '#2843D6'; g.fillRect(0, 0, W, H);
+  g.fillStyle = BLUE; g.fillRect(0, 0, W, H * inOut(span(t, 22.4, 27)));   // the whole screen is the progress bar
+  rise('Want it?', LEFT - 4, 400, 170, 800, CREAM, t, 22.1, { dur: .5 });
+  rise('It\u2019s free. 3 steps:', LEFT, 505, 70, 500, CREAM, t, 22.35, { stagger: .01, dur: .5 });
+  const card = (n, y, t0, title, sub, color, art) => {
+    const p = outBack(span(t, t0, t0 + .45)); if (p <= 0) return;
+    g.save(); g.translate((1 - p) * 1000, 0); g.rotate((1 - p) * .06);
+    g.shadowColor = 'rgba(0,0,0,.25)'; g.shadowBlur = 40; g.shadowOffsetY = 18; rr(LEFT, y, 860, 262, 40); g.fillStyle = CREAM; g.fill(); g.shadowColor = 'transparent';
+    g.beginPath(); g.arc(LEFT + 92, y + 131, 52, 0, 7); g.fillStyle = color; g.fill(); label(String(n), LEFT + 92, y + 134, 62, 800, INK, 'center');
+    label(title, LEFT + 176, y + 104, 68, 750, INK); label(sub, LEFT + 178, y + 170, 42, 400, '#5C574D'); art(LEFT + 726, y + 131, t - t0); g.restore();
+  };
+  card(1, 580, 22.7, 'Download', 'Link in bio + description', YELLOW, (x, y, l) => {
+    const d = l < .4 ? 0 : (l * 1.6) % 1, k = 26 * Math.sin(d * Math.PI);
+    g.strokeStyle = INK; g.lineWidth = 11; g.lineCap = g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(x, y - 62 + k); g.lineTo(x, y + 14 + k); g.moveTo(x - 32, y - 16 + k); g.lineTo(x, y + 16 + k); g.lineTo(x + 32, y - 16 + k); g.stroke();
+    g.beginPath(); g.moveTo(x - 62, y + 36); g.lineTo(x - 62, y + 66); g.lineTo(x + 62, y + 66); g.lineTo(x + 62, y + 36); g.stroke();
+  });
+  card(2, 874, 24.0, 'Double-click', 'Nothing to install', ORANGE, (x, y, l) => {
+    const c = [.62, .8].reduce((a, q) => Math.max(a, l > q ? 1 - span(l, q, q + .14) : 0), 0), s = 1 - c * .1;
+    g.save(); g.translate(x, y - 6); g.scale(s, s); pad(-72, -42, 144, { r: 1, l: 1, b: 1 }, { gap: true }); g.restore();
+    const m = outExpo(span(l, .2, .6)); cursor(x + lerp(90, 14, m), y + lerp(90, 14, m), 1.75 * (1 - c * .12));
+    if (l > .62) { const q = span(l, .8, 1.3); g.beginPath(); g.arc(x + 14, y + 14, 90 * outExpo(q), 0, 7); g.lineWidth = 7 * (1 - q) + .01; g.strokeStyle = alpha(ORANGE, 1 - q); g.stroke(); }
+  });
+  card(3, 1168, 25.3, 'Slide', 'That\u2019s really it', '#8FA4FF', (x, y, l) => {
+    const f = q => .5 - .42 * Math.cos((q - 25.7) * 5); pad(x - 92, y - 53, 184, { r: f(t) }); finger(x - 92, y - 53, 184, 'r', f, t, 25.6, 40);
+  });
+}
+
+// ---------- 7. your turn ----------
+const IDEAS = [[28.35, 'A touchpad piano?', 29.6], [29.95, 'Knock to lock?', 40]];
+function sceneEnd(t) {
+  g.fillStyle = YELLOW; g.fillRect(0, 0, W, H); g.fillStyle = '#FFE07A'; g.beginPath(); g.arc(W / 2, 1230, 560 + Math.sin((t - 27.5) * Math.PI) * 24, 0, 7); g.fill();
+  rise('What should', LEFT - 4, 420, 154, 650, INK, t, 27.6, { stagger: .018, dur: .5 });
+  rise('I build next?', LEFT - 4, 585, 154, 850, INK, t, 27.85, { stagger: .018, dur: .5 });
+  const p = outBack(span(t, 28.0, 28.35));
+  if (p > 0) {
+    g.save(); g.globalAlpha = span(t, 28, 28.1); g.translate(W / 2, 745); g.scale(lerp(.8, 1, p), lerp(.8, 1, p)); g.shadowColor = 'rgba(80,50,0,.25)'; g.shadowBlur = 40; g.shadowOffsetY = 16;
+    rr(-430, -70, 860, 140, 70); g.fillStyle = '#fff'; g.fill(); g.shadowColor = 'transparent';
+    g.beginPath(); g.arc(-360, 0, 42, 0, 7); g.fillStyle = ORANGE; g.fill(); label('?', -360, 3, 56, 800, INK, 'center');
+    let text = ''; for (const [a, s, z] of IDEAS) if (t >= a && t < z + .3) text = s.slice(0, Math.min(Math.floor((t - a) * 24), Math.ceil(s.length * (1 - span(t, z, z + .3)))));
+    g.font = `500 54px ${FONT}`; label(text || 'Add a comment', -290, 2, 54, 500, text ? INK : '#A39B8C');
+    if (text && (t * 2.2) % 1 < .6) { g.font = `500 54px ${FONT}`; g.fillStyle = BLUE; g.fillRect(-284 + g.measureText(text).width, -32, 5, 64); } g.restore();
+  }
+  const q = outBack(span(t, 28.6, 29.05));
+  if (q > 0) {
+    g.save(); g.globalAlpha = span(t, 28.6, 28.75); g.translate(0, (1 - q) * 80); pad(W / 2 - 180, 905, 360, { r: 1, l: 1, b: 1 }, { gap: true });
+    label('Touchpad Slider', W / 2, 1200, 100, 800, INK, 'center'); label('Free for Windows 10 and 11', W / 2, 1284, 50, 500, INK, 'center'); g.restore();
+  }
+  const k = outBack(span(t, 29.2, 29.6));
+  if (k > 0) {
+    const beat = 1 + .035 * Math.pow(1 - (t * 2 % 1), 3); g.save(); g.globalAlpha = span(t, 29.2, 29.3); g.translate(W / 2, 1408); g.scale(beat * lerp(.8, 1, k), beat * lerp(.8, 1, k));
+    rr(-385, -56, 770, 112, 56); g.fillStyle = INK; g.fill(); label('Link in bio + description', 0, 2, 54, 700, CREAM, 'center'); g.restore();
+  }
+}
+
+// ---------- one frame ----------
+const SCENES = [[0, sceneHook], [2.5, sceneProblem, 'top'], [6.5, sceneBuilt], [9, sceneVolume, 'right'], [12, sceneBright, 'left'], [15, sceneSeek, 'bottom'], [18, sceneVersions, 'top'], [22, sceneInstall, 'bottom'], [27.5, sceneEnd, 'left']];
+function frame(t) {
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.letterSpacing = '0px';
+  const half = i => SCENES[i][2] ? .2 : 0;
+  let i = 0; while (i + 1 < SCENES.length && t >= SCENES[i + 1][0] + half(i + 1)) i++;
+  SCENES[i][1](t);
+  const n = SCENES[i + 1], p = n && n[2] ? inOut(span(t, n[0] - .2, n[0] + .2)) : 0;
+  if (p > 0) {
+    g.save(); g.beginPath();
+    if (n[2] === 'right') g.rect(W * (1 - p), 0, W * p, H); if (n[2] === 'left') g.rect(0, 0, W * p, H);
+    if (n[2] === 'bottom') g.rect(0, H * (1 - p), W, H * p); if (n[2] === 'top') g.rect(0, 0, W, H * p);
+    g.clip(); n[1](t); g.restore();
+  }
+}
+
+// ---------- soundtrack: 120 bpm, made here from scratch ----------
+async function soundtrack() {
+  const SR = 48000, ac = new OfflineAudioContext(2, SR * LENGTH, SR), out = ac.createGain(); out.connect(ac.destination);
+  const music = ac.createGain(), tone = ac.createBiquadFilter(), duck = ac.createGain(), drums = ac.createGain(), fx = ac.createGain();
+  tone.type = 'lowpass'; tone.Q.value = .9; duck.connect(tone); drums.connect(tone); tone.connect(music); music.connect(out); fx.connect(out);
+  const within = (t, a, b) => span(t, a, a + .2) * (1 - span(t, b, b + .3));
+  for (let t = 0; t < LENGTH; t += .02) {   // the music obeys the sliders
+    const loud = Math.max(t < 2.4 ? .8 : 0, within(t, 9.3, 11.6)), dim = within(t, 12.3, 14.6), old = within(t, 18.2, 19.9);
+    music.gain.linearRampToValueAtTime(lerp(1, lerp(t < 5 ? .5 : .08, t < 5 ? 1.5 : 1.1, Math.pow(volume(t), 1.2)), loud) * (t > 6.5 && t < 8 ? .75 : 1) * (1 - inOut(span(t, 30.6, 31.9))), t);
+    let f = lerp(16000, 300 * Math.pow(50, bright(t)), dim); if (t > 2.5 && t < 8) f = lerp(700, 5000, Math.pow(span(t, 2.5, 8), 3)); f = lerp(f, 900, old);
+    tone.frequency.linearRampToValueAtTime(f, t);
+  }
+  const noise = ac.createBuffer(1, SR * 2, SR), nd = noise.getChannelData(0); let seed = 11; for (let i = 0; i < nd.length; i++) { seed = (seed * 16807) % 2147483647; nd[i] = seed / 1073741823.5 - 1; }
+  const env = (v, t, a, pk, d) => { v.gain.setValueAtTime(.0001, t); v.gain.linearRampToValueAtTime(pk, t + a); v.gain.exponentialRampToValueAtTime(.0001, t + a + d); };
+  const osc = (type, f, t, len, pk, a, to, pan = 0, hold = false) => {
+    const o = ac.createOscillator(), v = ac.createGain(), p = ac.createStereoPanner(); o.type = type; o.frequency.value = f; p.pan.value = pan;
+    if (hold) { v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(pk, t + a); v.gain.setValueAtTime(pk, t + len * .6); v.gain.linearRampToValueAtTime(0, t + len); } else env(v, t, a, pk, len);
+    o.connect(v); v.connect(p); p.connect(to); o.start(t); o.stop(t + a + len + .05); return o;
+  };
+  const hiss = (t, len, pk, type, f, q, to, a = .002) => { const s = ac.createBufferSource(), b = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = noise; b.type = type; b.frequency.value = f; b.Q.value = q; env(v, t, a, pk, len); s.connect(b); b.connect(v); v.connect(to); s.start(t, (t * .37) % 1); s.stop(t + a + len + .05); return b; };
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  const chords = [[57, 60, 64, 67], [53, 57, 60, 64], [60, 64, 67, 71], [55, 59, 62, 64]];   // Am7 Fmaj7 Cmaj7 G6
+  const kick = t => { const k = osc('sine', 160, t, .28, .62, .001, drums); k.frequency.setValueAtTime(160, t); k.frequency.exponentialRampToValueAtTime(45, t + .1); duck.gain.setValueAtTime(.4, t); duck.gain.linearRampToValueAtTime(1, t + .24); };
+  const clap = t => { hiss(t, .15, .34, 'bandpass', 1800, .9, drums); hiss(t + .013, .1, .22, 'bandpass', 2700, .9, drums); };
+  for (let bar = 0; bar < 16; bar++) {
+    const t0 = bar * 2, ch = chords[bar % 4], quiet = t0 >= 2.5 && t0 < 8, last = bar === 15;
+    if (last) { ch.forEach((m, i) => osc('triangle', hz(m + 12), t0, 1.8, .036, .01, duck, (i - 1.5) * .4, true)); osc('sine', hz(ch[0] - 24), t0, 1.6, .09, .01, duck, 0, true); kick(t0); break; }
+    // Bouncy off-beat stabs
+    for (const s of quiet ? [0] : [.25, .75, 1.125, 1.75]) ch.forEach((m, i) => { for (const d of [-7, 7]) { const o = osc('sawtooth', hz(m + 12), t0 + s, quiet ? 1.9 : .16, quiet ? .013 : .034, .004, duck, (i - 1.5) * .4, quiet); o.detune.value = d; } });
+    for (const [s, up] of [[0, 0], [.375, 0], [.75, 12], [1, 0], [1.375, 12], [1.625, 7]]) if (!quiet) { osc('triangle', hz(ch[0] - 24 + up), t0 + s, .22, .3, .004, duck); osc('square', hz(ch[0] - 24 + up), t0 + s, .1, .035, .004, duck); }
+    for (let b = 0; b < 4; b++) {
+      const t = t0 + b * .5; if (t >= 6.5 && t < 8) continue;
+      if (!(t >= 2.5 && t < 6.5)) { kick(t); if (b % 2) clap(t); hiss(t + .25, .06, .17, 'highpass', 8000, .7, drums); for (const s of [.125, .375]) hiss(t + s, .025, .06, 'highpass', 9500, .7, drums); }
+    }
+    if (t0 >= 8) [0, 3, 6, 10, 12].forEach((s, i) => osc('triangle', hz(ch[[2, 3, 1, 2, 0][i]] + 24), t0 + s * .125, .22, .075, .003, duck, i % 2 ? .5 : -.5));
+  }
+  // Keyboard clatter: down and up of every key press
+  TAPS.forEach(([t, k]) => { hiss(t, .035, .75, 'bandpass', 2100 + k * 230, 1.6, fx, .001); osc('sine', 190 + k * 14, t, .05, .4, .001, fx, (k % 3 - 1) * .5); hiss(t + .075, .02, .25, 'bandpass', 3800, 2, fx, .001); });
+  for (let i = 0; i < 6; i++) { const o = osc('triangle', 620 - i * 60, 6.52 + i * .05, .4, .1, .002, fx, (i % 3 - 1) * .5); o.frequency.exponentialRampToValueAtTime(90, 6.95 + i * .05); }   // keys drop
+  const boom = osc('sine', 110, 8, .9, .85, .001, fx); boom.frequency.setValueAtTime(110, 8); boom.frequency.exponentialRampToValueAtTime(32, 8.45); hiss(8, .5, .4, 'lowpass', 2400, .7, fx);
+  [8.05, 8.25, 8.45].forEach((t, i) => osc('sine', hz([76, 79, 84][i]), t, .4, .15, .002, fx, [.5, -.5, 0][i]));
+  for (const [t, len] of [[2.2, .3], [7.2, .8], [8.7, .3], [11.7, .3], [14.7, .3], [17.7, .3], [21.7, .3], [27.2, .3]]) { const b = hiss(t, .12, .22, 'bandpass', 500, 1.1, fx, len); b.frequency.setValueAtTime(400, t); b.frequency.exponentialRampToValueAtTime(5600, t + len); }
+  for (const [f, a, b, pan] of [[volume, .02, 2.4, .5], [volume, 9.5, 11.7, .5], [bright, 12.5, 14.7, -.5], [seek, 15.5, 17.7, 0], [wave, 20.3, 21.7, 0]])
+    for (let t = a, n = Math.floor(f(a) * 20); t < b; t += .004) { const k = Math.floor(f(t) * 20); if (k !== n) { n = k; osc('sine', 1500 + k * 55, t, .028, .065, .001, fx, pan); } }
+  [22.75, 24.05, 25.35].forEach((t, i) => { osc('sine', hz([72, 76, 79][i]), t, .35, .15, .002, fx); osc('sine', hz([79, 83, 86][i]), t + .07, .4, .1, .002, fx); });
+  for (const t of [24.62, 24.8]) hiss(t, .025, .6, 'bandpass', 2600, 1.8, fx, .001);
+  for (const [a, s] of IDEAS) for (let i = 1; i <= s.length; i++) hiss(a + i / 24, .015, .2, 'bandpass', 3000 + (i * 97) % 900, 2, fx, .001);
+  const buf = await ac.startRendering(), ch = [buf.getChannelData(0), buf.getChannelData(1)]; let peak = 0, sum = 0;
+  for (const c of ch) for (let i = 0; i < c.length; i++) { c[i] = Math.tanh(c[i] * 3); peak = Math.max(peak, Math.abs(c[i])); }
+  for (const c of ch) for (let i = 0; i < c.length; i++) { c[i] *= .89 / peak; sum += c[i] * c[i]; }
+  return { buf, info: { loudness: (10 * Math.log10(sum / (2 * ch[0].length))).toFixed(1) + ' dB average', peak: '-1.0 dB' } };
+}
+
+// ---------- jobs, driven by render.js ----------
+const post = (path, body) => fetch(path, { method: 'POST', body });
+async function stills(times, cols, scale) {
+  const w = Math.round(W * scale), h = Math.round(H * scale), sheet = new OffscreenCanvas(cols * w, Math.ceil(times.length / cols) * h), s = sheet.getContext('2d');
+  s.imageSmoothingQuality = 'high';
+  times.forEach((t, i) => { frame(t); s.drawImage(cv, (i % cols) * w, Math.floor(i / cols) * h, w, h); });
+  await post('/file?name=' + (new URLSearchParams(location.search).get('name') || 'stills.png'), await sheet.convertToBlob({ type: 'image/png' }));
+}
+async function render() {
+  let config;
+  for (const codec of ['avc1.64002A', 'avc1.640033', 'avc1.4D002A', 'avc1.42002A']) for (const hardwareAcceleration of ['prefer-software', 'no-preference', 'prefer-hardware']) {
+    const c = { codec, width: W, height: H, bitrate: 24e6, framerate: FPS, hardwareAcceleration, latencyMode: 'quality', avc: { format: 'avc' } };
+    if (!config && (await VideoEncoder.isConfigSupported(c)).supported) config = c;
+  }
+  if (!config) throw new Error('No H.264 encoder');
+  const video = [], audio = [], meta = { fps: FPS, width: W, height: H, codec: config.codec, mode: config.hardwareAcceleration };
+  const b64 = d => btoa(String.fromCharCode(...new Uint8Array(d.buffer || d, d.byteOffset || 0, d.byteLength)));
+  let failed;
+  const take = (list, key) => (chunk, m) => {
+    const d = new Uint8Array(chunk.byteLength); chunk.copyTo(d); list.push({ d, key: chunk.type === 'key', ts: chunk.timestamp });
+    if (m && m.decoderConfig && m.decoderConfig.description && !meta[key]) meta[key] = b64(m.decoderConfig.description);
+  };
+  const ve = new VideoEncoder({ output: take(video, 'avcC'), error: e => failed = e }); ve.configure(config);
+  for (let i = 0; i < FPS * LENGTH; i++) {
+    if (failed) throw failed;
+    frame(i / FPS);
+    const f = new VideoFrame(cv, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+    ve.encode(f, { keyFrame: i % FPS === 0 }); f.close();
+    while (ve.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 2));
+    if (i % 240 === 0) await post('/log', `frame ${i} of ${FPS * LENGTH}`);
+  }
+  await ve.flush();
+  const { buf, info } = await soundtrack(); meta.sound = info;
+  const ae = new AudioEncoder({ output: take(audio, 'asc'), error: e => failed = e });
+  ae.configure({ codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 192000 });
+  for (let i = 0; i < buf.length; i += 4800) {
+    const n = Math.min(4800, buf.length - i), d = new Float32Array(n * 2);
+    d.set(buf.getChannelData(0).subarray(i, i + n), 0); d.set(buf.getChannelData(1).subarray(i, i + n), n);
+    const a = new AudioData({ format: 'f32-planar', sampleRate: 48000, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(i * 1e6 / 48000), data: d });
+    ae.encode(a); a.close();
+  }
+  await ae.flush();
+  if (failed) throw failed;
+  for (const [name, list] of [['video', video], ['audio', audio]]) {
+    meta[name] = list.map(c => [c.d.length, c.key ? 1 : 0, c.ts]);
+    await post('/part?name=' + name, new Blob(list.map(c => c.d)));
+  }
+  await post('/mux', JSON.stringify(meta));
+}
+// Opens the finished file, compares it with the original drawing and checks the sound.
+async function verify(times) {
+  const v = document.createElement('video'); v.src = '/out.mp4'; v.muted = true;
+  await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('The video does not open: ' + v.error.message)); });
+  const s = .3, w = W * s, h = H * s, sheet = new OffscreenCanvas(times.length * w, h * 2), c = sheet.getContext('2d', { willReadFrequently: true }), diffs = [];
+  for (let i = 0; i < times.length; i++) {
+    const t = (Math.round(times[i] * FPS) + .5) / FPS;
+    await new Promise(r => { v.onseeked = r; v.currentTime = t; });
+    frame(Math.round(times[i] * FPS) / FPS); c.drawImage(cv, i * w, 0, w, h); c.drawImage(v, i * w, h, w, h);
+    const a = c.getImageData(i * w, 0, w, h).data, b = c.getImageData(i * w, h, w, h).data; let d = 0;
+    for (let k = 0; k < a.length; k++) d += Math.abs(a[k] - b[k]); diffs.push((d / a.length).toFixed(2));
+  }
+  const ac = new OfflineAudioContext(2, 48000, 48000), snd = await ac.decodeAudioData(await (await fetch('/out.mp4')).arrayBuffer());
+  const x = snd.getChannelData(0), loud = [], inVolume = []; for (let q = 9; q < 15; q++) { let e = 0; for (let k = 0; k < 24000; k++) e += x[q * 24000 + k] ** 2; inVolume.push(Math.round(10 * Math.log10(e / 24000 + 1e-9))); } for (let q = 0; q < LENGTH; q++) { let e = 0; for (let k = 0; k < 48000; k++) e += (x[q * 48000 + k] || 0) ** 2; loud.push(Math.round(10 * Math.log10(e / 48000 + 1e-9))); }
+  await post('/file?name=verify.png', await sheet.convertToBlob({ type: 'image/png' }));
+  await post('/log', JSON.stringify({ size: v.videoWidth + 'x' + v.videoHeight, seconds: v.duration, audioSeconds: snd.duration, 'colour difference (0-255)': diffs, 'loudness each second (dB)': loud, 'volume scene, each half second from 4.5s': inVolume }));
+}
+(async () => {
+  const q = new URLSearchParams(location.search), job = q.get('job');
+  if (!job) { const t0 = performance.now(); (function play() { frame((performance.now() - t0) / 1000 % LENGTH); requestAnimationFrame(play); })(); return; }
+  try {
+    const times = (q.get('t') || '').split(',').filter(Boolean).map(Number);
+    if (job === 'stills') await stills(times, +(q.get('cols') || 6), +(q.get('scale') || .3));
+    if (job === 'render') await render();
+    if (job === 'verify') await verify(times);
+    await post('/done', 'ok');
+  } catch (e) { await post('/done', 'ERROR ' + (e.stack || e)); }
+})();
+</script>
