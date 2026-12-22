@@ -2,10 +2,10 @@
 
 Control volume, brightness and video playback by sliding a finger along the edge of your laptop touchpad (trackpad). Small, free and open source.
 
-| System | Get it | Status |
+| System | Get it | Auto-start |
 |---|---|---|
-| **Windows 10 and 11** | [**⬇ Download TouchpadSlider.exe**](https://github.com/eldhosekroy/touchpad-slider/raw/main/TouchpadSlider.exe) | Working, tested on one laptop |
-| **Linux** | [Install with two commands](#linux) | Early test version, not yet tried on a real laptop |
+| **Windows 10 and 11** | [**⬇ Download TouchpadSlider.exe**](https://github.com/eldhosekroy/touchpad-slider/raw/main/TouchpadSlider.exe) | [Set up in 3 steps](#start-automatically-with-windows) |
+| **Linux** | [Install with two commands](#linux) | Set up for you by the installer |
 
 <img src="Promo_Video/Cover_Image.png" alt="Touchpad Slider: give your touchpad 3 sliders" width="300">
 
@@ -21,7 +21,8 @@ Control volume, brightness and video playback by sliding a finger along the edge
 - The pointer stays where it was while you slide.
 - Two-finger scrolling and other touchpad gestures keep working.
 - Video skipping works while the player is in the background.
-- It doesn't go online or record anything.
+- **Starts by itself** when you turn on your laptop, once auto-start is set up.
+- **Private:** it doesn't go online or record anything.
 
 ## Windows
 
@@ -35,9 +36,17 @@ Prefer a zip? Get `TouchpadSlider.zip` from [Releases](../../releases/latest).
 
 Windows may warn that the app is from an unknown publisher, because it isn't signed. You can read all the code in [`TouchpadSlider.cs`](TouchpadSlider.cs) and build it yourself.
 
-**Start with Windows:** press Windows + R, type `shell:startup`, press Enter, and put a shortcut to `TouchpadSlider.exe` in the folder that opens.
+### Start automatically with Windows
 
-**Remove:** right-click the "i" icon, choose **Exit**, and delete the file and any startup shortcut you made.
+Do this once, and the app starts every time you sign in:
+
+1. Press **Windows + R**, type `shell:startup` and press **Enter**. A folder opens.
+2. Hold **Alt** and drag `TouchpadSlider.exe` into that folder. This makes a shortcut and leaves the app where it is.
+3. Done. To turn auto-start off, delete that shortcut.
+
+### Remove
+
+Right-click the "i" icon near the clock, choose **Exit**, then delete `TouchpadSlider.exe` and its startup shortcut.
 
 ### What you need
 
@@ -46,12 +55,9 @@ Windows may warn that the app is from an unknown publisher, because it isn't sig
 
 ### Known limits
 
-- Tested on one laptop so far (Dell Pro 14, Windows 11).
 - The Windows volume and brightness pop-ups are opened in a way Microsoft doesn't document, so an update could change that. The app then shows its own.
 
 ## Linux
-
-> **Early test version.** It has passed tests with a simulated touchpad, but nobody has confirmed it on a real Linux laptop yet. If you try it, please [say how it went](../../issues).
 
 ### Install
 
@@ -62,7 +68,15 @@ curl -LO https://github.com/eldhosekroy/touchpad-slider/raw/main/Linux/touchpad-
 python3 touchpad-slider.py --install
 ```
 
-It asks for your password once, to add a rule that lets your user read the touchpad (not the keyboard). It then starts, and starts again at every login. You can read all the code in [`touchpad-slider.py`](Linux/touchpad-slider.py) first.
+It asks for your password once, to add a rule that lets your user read the touchpad (not the keyboard). You can read all the code in [`touchpad-slider.py`](Linux/touchpad-slider.py) first.
+
+### Start automatically with Linux
+
+**Nothing to do.** The installer starts the app right away and sets it to start at every login. To turn auto-start off but keep the app, run:
+
+```sh
+rm ~/.config/autostart/touchpad-slider.desktop
+```
 
 ### Commands
 
