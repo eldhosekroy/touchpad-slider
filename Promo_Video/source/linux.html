@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Touchpad Slider promo: trackpad and Linux</title>
+<style>body{margin:0;background:#000}canvas{display:block;height:100vh}</style>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+// Every frame is a pure function of time, so stills, preview and the final render always match.
+const W = 1080, H = 1920, FPS = 60, LENGTH = 30;
+const cv = document.getElementById('c'), g = cv.getContext('2d', { alpha: false });
+const INK = '#121116', CREAM = '#FFF5E6', ORANGE = '#FF5A36', YELLOW = '#FFC62E', BLUE = '#4A6CFF';
+const FONT = '"Segoe UI Variable Display","Segoe UI"';
+const LEFT = 110;
+
+// ---------- helpers ----------
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const span = (t, a, b) => clamp((t - a) / (b - a));
+const outExpo = t => t >= 1 ? 1 : 1 - Math.pow(2, -10 * t);
+const inOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const outBack = t => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
+function keys(t, list, ease = inOut) {
+  if (t <= list[0][0]) return list[0][1];
+  for (let i = 1; i < list.length; i++)
+    if (t <= list[i][0]) return lerp(list[i - 1][1], list[i][1], ease(span(t, list[i - 1][0], list[i][0])));
+  return list[list.length - 1][1];
+}
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, t) => { const p = rgb(a), q = rgb(b); return `rgb(${p.map((v, i) => Math.round(lerp(v, q[i], clamp(t)))).join(',')})`; };
+const alpha = (h, a) => `rgba(${rgb(h).join(',')},${clamp(a)})`;
+function rr(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+
+// ---------- what the finger does (shared with the soundtrack) ----------
+const volume = t => keys(t, [[4.6, .30], [5.5, .85], [5.8, .85], [6.5, .15], [6.7, .15], [7.4, .70]]);
+const bright = t => keys(t, [[8.6, .25], [9.5, .95], [9.8, .95], [10.5, .20], [10.7, .20], [11.4, .85]]);
+const seek   = t => keys(t, [[12.6, .15], [13.5, .72], [13.8, .72], [14.5, .34], [14.7, .34], [15.4, .88]]);
+
+// ---------- type ----------
+// Letters rise out of a hidden line, one after another.
+function rise(text, x, y, size, weight, color, t, t0, opts = {}) {
+  const { stagger = .028, dur = .7, out = 99 } = opts;
+  if (t < t0 || t > out + .4) return;
+  g.save();
+  g.font = `${weight} ${size}px ${FONT}`;
+  g.letterSpacing = `${-size * .025}px`;
+  g.fillStyle = color; g.textBaseline = 'alphabetic';
+  g.beginPath(); g.rect(0, y - size * .98, W, size * 1.27); g.clip();
+  const gone = Math.pow(span(t, out, out + .3), 3);
+  for (let i = 0; i < text.length; i++) {
+    const p = outExpo(span(t, t0 + i * stagger, t0 + i * stagger + dur));
+    const dx = g.measureText(text.slice(0, i + 1)).width - g.measureText(text[i]).width;   // keeps kerning
+    g.fillText(text[i], x + dx, y + (1 - p) * size * 1.25 - gone * size * 1.3);
+  }
+  g.restore();
+}
+function label(text, x, y, size, weight, color, align = 'left') {
+  g.save();
+  g.font = `${weight} ${size}px ${FONT}`; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle';
+  g.fontVariantCaps = 'normal';
+  g.fillText(text, x, y); g.restore();
+}
+
+// ---------- icons ----------
+function speaker(x, y, s, color, level) {
+  g.save(); g.translate(x, y); g.scale(s, s); g.strokeStyle = g.fillStyle = color; g.lineWidth = 2.4; g.lineCap = g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(-12, -4); g.lineTo(-7, -4); g.lineTo(0, -10); g.lineTo(0, 10); g.lineTo(-7, 4); g.lineTo(-12, 4); g.closePath(); g.stroke();
+  [[5, .05], [9.5, .35], [14, .65]].forEach(([r, at]) => { g.globalAlpha = lerp(.25, 1, span(level, at, at + .12)); g.beginPath(); g.arc(0, 0, r, -.8, .8); g.stroke(); });
+  g.restore();
+}
+function sun(x, y, s, color, level) {
+  g.save(); g.translate(x, y); g.scale(s, s); g.strokeStyle = color; g.lineWidth = 2.4; g.lineCap = 'round';
+  g.beginPath(); g.arc(0, 0, 5.4, 0, 7); g.stroke();
+  const len = lerp(.4, 4.4, level);
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.beginPath(); g.moveTo(Math.cos(a) * 9.6, Math.sin(a) * 9.6); g.lineTo(Math.cos(a) * (9.6 + len), Math.sin(a) * (9.6 + len)); g.stroke(); }
+  g.restore();
+}
+function arrows(x, y, s, color, dir) {
+  g.save(); g.translate(x, y); g.scale(s * dir, s); g.fillStyle = g.strokeStyle = color; g.lineJoin = 'round'; g.lineWidth = 2;
+  for (const o of [-11, 0]) { g.beginPath(); g.moveTo(o, -7); g.lineTo(o + 10, 0); g.lineTo(o, 7); g.closePath(); g.fill(); g.stroke(); }
+  g.restore();
+}
+
+// ---------- the touchpad, on screen from start to finish ----------
+function padBox(t) {
+  const k = list => keys(t, list);
+  const w = k([[15.75, 860], [16.35, 250], [19.8, 250], [20.5, 460]]);
+  const x = k([[15.75, LEFT], [16.35, LEFT], [19.8, LEFT], [20.5, 310]]);
+  const y = k([[11.65, 810], [12.25, 990], [15.75, 990], [16.35, 330], [19.8, 330], [20.5, 480]]);
+  return { x, y, w, h: w / 1.742, r: w * .05 };
+}
+function edgeState(t) {   // how lit each edge is, and how full
+  const pop = a => outExpo(span(t, a, a + .5));
+  const all = Math.max(0, 1 - span(t, 3.7, 4)) , end = pop(16.1);
+  const on = (a, b) => span(t, a, a + .2) * (1 - span(t, b - .15, b + .1));
+  return {
+    right:  { lit: Math.max(pop(2) * all, on(4, 7.75), end),    fill: t < 4 || t > 15.9 ? 1 : volume(t), grow: t < 4 ? pop(2) : 1 },
+    left:   { lit: Math.max(pop(2.5) * all, on(8, 11.75), end), fill: t < 4 || t > 15.9 ? 1 : bright(t), grow: t < 4 ? pop(2.5) : 1 },
+    bottom: { lit: Math.max(pop(3) * all, on(12, 15.75), end),  fill: t < 4 || t > 15.9 ? 1 : seek(t),   grow: t < 4 ? pop(3) : 1 },
+  };
+}
+function drawPad(t) {
+  const b = padBox(t), e = edgeState(t), s = b.w / 820;
+  const born = inOut(span(t, .15, 1.25)), solid = span(t, .9, 1.5);
+  const dark = t < 4 || t > 15.9 ? 1 : 0;
+  g.save();
+  if (solid > 0) {
+    g.save();
+    g.globalAlpha = solid;
+    g.shadowColor = 'rgba(0,0,0,.38)'; g.shadowBlur = 70 * s; g.shadowOffsetY = 34 * s;
+    rr(b.x, b.y, b.w, b.h, b.r); g.fillStyle = '#1D1C23'; g.fill();
+    g.restore();
+    g.save();
+    g.globalAlpha = solid;
+    rr(b.x, b.y, b.w, b.h, b.r); g.clip();
+    const sheen = g.createLinearGradient(0, b.y, 0, b.y + b.h);
+    sheen.addColorStop(0, '#2C2B34'); sheen.addColorStop(1, '#1B1A20');
+    g.fillStyle = sheen; g.fillRect(b.x, b.y, b.w, b.h);
+    const thick = b.w * .075;
+    const strip = (st, color, x, y, w, h, vertical) => {
+      if (st.lit <= 0) return;
+      g.globalAlpha = solid * st.lit * .26; g.fillStyle = color; g.fillRect(x, y, w, h);
+      g.globalAlpha = solid * st.lit;
+      const f = st.fill * st.grow;
+      if (vertical) g.fillRect(x, y + h * (1 - f), w, h * f); else g.fillRect(x, y, w * f, h);
+    };
+    strip(e.bottom, BLUE, b.x, b.y + b.h - thick, b.w, thick, false);
+    // Where edges meet, a dark gap keeps the three bars separate.
+    strip(e.right, ORANGE, b.x + b.w - thick, b.y, thick, b.h - (dark ? thick * 1.18 : 0), true);
+    strip(e.left, YELLOW, b.x, b.y, thick, b.h - (dark ? thick * 1.18 : 0), true);
+    g.restore();
+  }
+  // Outline draws itself in
+  g.lineWidth = Math.max(2.5, 4 * s); g.strokeStyle = alpha(CREAM, lerp(.95, .2, solid)); g.lineCap = 'round';
+  const len = 2 * (b.w + b.h);
+  if (born < 1) g.setLineDash([len * born, len]);
+  if (born > 0) { rr(b.x, b.y, b.w, b.h, b.r); g.stroke(); }
+  g.restore();
+}
+function drawFinger(t) {
+  const b = padBox(t);
+  const scenes = [[4, volume, 'r'], [8, bright, 'l'], [12, seek, 'b']];
+  for (const [t0, f, side] of scenes) {
+    const l = t - t0;
+    if (l < .3 || l > 3.8) continue;
+    const at = v => {
+      const m = b.w * .0375, u = lerp(.07, .93, v);
+      return side === 'b' ? [b.x + b.w * u, b.y + b.h - m] : [side === 'r' ? b.x + b.w - m : b.x + m, b.y + b.h * (1 - u)];
+    };
+    const press = outBack(span(l, .3, .58)) * (1 - inOut(span(l, 3.5, 3.75)));
+    // Trail
+    for (let i = 14; i > 0; i--) { const [x, y] = at(f(t - i * .012)); g.beginPath(); g.arc(x, y, 40 * press * (1 - i / 22), 0, 7); g.fillStyle = `rgba(255,255,255,${.05 * press})`; g.fill(); }
+    const [x, y] = at(f(t));
+    const ring = span(l, .45, 1.05);
+    if (ring > 0 && ring < 1) { g.beginPath(); g.arc(x, y, 42 + 80 * outExpo(ring), 0, 7); g.lineWidth = 5 * (1 - ring); g.strokeStyle = `rgba(255,255,255,${.9 * (1 - ring)})`; g.stroke(); }
+    g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 26; g.shadowOffsetY = 10;
+    g.beginPath(); g.arc(x, y, Math.max(0, 41 * press), 0, 7); g.fillStyle = '#fff'; g.fill(); g.restore();
+  }
+}
+
+// ---------- the level pop-up ----------
+function popup(t, t0, value, color, icon) {
+  const p = outBack(span(t, t0 + .5, t0 + .9)); if (p <= 0) return;
+  const w = 640, h = 124, x = (W - w) / 2, y = 1356 + (1 - p) * 60;
+  g.save(); g.globalAlpha = span(t, t0 + .5, t0 + .62);
+  g.shadowColor = 'rgba(0,0,0,.3)'; g.shadowBlur = 50; g.shadowOffsetY = 20;
+  rr(x, y, w, h, 28); g.fillStyle = '#1D1C23'; g.fill(); g.shadowColor = 'transparent';
+  icon(x + 72, y + h / 2, 1.9, '#fff', value);
+  const x0 = x + 136, x1 = x + w - 142;
+  g.lineCap = 'round'; g.lineWidth = 13;
+  g.strokeStyle = 'rgba(255,255,255,.2)'; g.beginPath(); g.moveTo(x0, y + h / 2); g.lineTo(x1, y + h / 2); g.stroke();
+  g.strokeStyle = color; g.beginPath(); g.moveTo(x0, y + h / 2); g.lineTo(lerp(x0, x1, value), y + h / 2); g.stroke();
+  label(String(Math.round(value * 100)), x + w - 72, y + h / 2 + 2, 50, 600, '#fff', 'center');
+  g.restore();
+}
+
+// ---------- scenes ----------
+function sceneHook(t) {
+  g.fillStyle = INK; g.fillRect(0, 0, W, H);
+  rise('Give your', LEFT, 410, 168, 600, CREAM, t, -.12);
+  rise('trackpad', LEFT, 575, 168, 600, CREAM, t, .12);
+  rise('3 sliders.', LEFT, 740, 168, 800, CREAM, t, 1.9);
+}
+function sceneVolume(t) {
+  const v = volume(t);
+  g.fillStyle = '#D9401F'; g.fillRect(0, 0, W, H);
+  g.fillStyle = ORANGE; g.fillRect(0, H * (1 - v), W, H * v);
+  rise('Slide the right edge', LEFT + 6, 372, 58, 600, INK, t, 4.05, { stagger: .012 });
+  rise('Volume', LEFT - 8, 610, 252, Math.round(lerp(300, 800, v)), INK, t, 4.12);
+  popup(t, 4, v, ORANGE, speaker);
+  say('Love this song? Slide up.', 1535, t, 4.55, 5.7);
+  say('Too loud? Slide down.', 1535, t, 5.8, 7.7);
+}
+function sceneBright(t) {
+  const v = bright(t);
+  g.fillStyle = mix('#B07C00', '#FFCB38', v); g.fillRect(0, 0, W, H);
+  g.fillStyle = mix('#BC8707', '#FFE07A', v);
+  g.beginPath(); g.arc(W / 2, 1046, lerp(420, 900, v), 0, 7); g.fill();
+  rise('Slide the left edge', LEFT + 6, 372, 58, 600, INK, t, 8.05, { stagger: .012 });
+  rise('Brightness', LEFT - 4, 592, 178, Math.round(lerp(300, 800, v)), INK, t, 8.12, { stagger: .022 });
+  popup(t, 8, v, YELLOW, sun);
+  say('Can\'t see the screen?', 1535, t, 8.55, 9.7);
+  say('Too bright at night?', 1535, t, 9.8, 11.7);
+}
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function sceneSeek(t) {
+  const v = seek(t);
+  g.fillStyle = '#2843D6'; g.fillRect(0, 0, W, H);
+  g.fillStyle = BLUE; g.fillRect(0, 0, W * v, H);
+  rise('Slide the bottom edge', LEFT + 6, 330, 58, 600, CREAM, t, 12.05, { stagger: .012 });
+  rise('Skip', LEFT - 4, 500, 180, 750, CREAM, t, 12.12, { out: 13.72 });
+  rise('Rewind', LEFT - 4, 500, 180, 750, CREAM, t, 13.86, { stagger: .018, dur: .45, out: 14.55 });
+  rise('Skip', LEFT - 4, 500, 180, 750, CREAM, t, 14.7, { stagger: .018, dur: .45 });
+  player(t, v);
+  say('Skip the boring intro.', 1540, t, 12.55, 13.7);
+  say('Wait, what did they say?', 1540, t, 13.8, 14.65);
+  say('Okay, carry on.', 1540, t, 14.75, 15.7);
+}
+function player(t, v) {
+  const p = outExpo(span(t, 12.1, 12.8)); if (p <= 0) return;
+  const w = 860, h = 400, x = LEFT, y = 560 + (1 - p) * 260;
+  g.save(); g.globalAlpha = span(t, 12.1, 12.35);
+  g.shadowColor = 'rgba(0,0,0,.32)'; g.shadowBlur = 60; g.shadowOffsetY = 26;
+  rr(x, y, w, h, 30); g.fillStyle = INK; g.fill(); g.shadowColor = 'transparent';
+  g.save(); rr(x, y, w, h, 30); g.clip();
+  // A little road trip that really does move with the position
+  const sky = g.createLinearGradient(0, y, 0, y + h), noon = 1 - Math.abs(v - .5) * 2;
+  sky.addColorStop(0, mix(v < .5 ? '#6B4FA8' : '#2F2B72', '#6FC3F2', noon)); sky.addColorStop(1, mix(v < .5 ? '#FFB08A' : '#FF7E5F', '#D9F1FA', noon));
+  g.fillStyle = sky; g.fillRect(x, y, w, h);
+  g.fillStyle = mix('#FFD9A0', '#FFF6D6', noon); g.beginPath(); g.arc(x + w * lerp(.08, .92, v), y + 250 - Math.sin(v * Math.PI) * 185, 40, 0, 7); g.fill();
+  const hills = (speed, base, amp, wave, color) => {
+    g.fillStyle = color; g.beginPath(); g.moveTo(x, y + h);
+    for (let i = 0; i <= w; i += 8) { const a = (i + v * speed) / wave; g.lineTo(x + i, y + base - (Math.sin(a) * .6 + Math.sin(a * 2.3 + 1) * .4) * amp); }
+    g.lineTo(x + w, y + h); g.fill();
+  };
+  hills(260, 235, 46, 120, mix('#6A5C99', '#8CC0A8', noon));
+  hills(700, 275, 30, 90, mix('#473F7A', '#4E9A7C', noon));
+  g.fillStyle = '#2B2A33'; g.fillRect(x, y + 296, w, h);
+  g.fillStyle = alpha(CREAM, .75);
+  for (let i = -1; i < 9; i++) g.fillRect(x + i * 120 - (v * 2600) % 120, y + 330, 62, 6);
+  // Van
+  const cx = x + 330, cy = y + 296 + Math.sin(v * 160) * 1.5;
+  g.fillStyle = ORANGE; rr(cx - 84, cy - 78, 168, 70, [22, 34, 12, 12]); g.fill();
+  g.fillStyle = CREAM; g.fillRect(cx - 84, cy - 34, 168, 9);
+  g.fillStyle = '#26323F'; for (const wx of [-68, -18]) { rr(cx + wx, cy - 66, 40, 26, 6); g.fill(); } rr(cx + 32, cy - 66, 40, 26, [6, 18, 6, 6]); g.fill();
+  for (const wx of [-46, 46]) {
+    g.save(); g.translate(cx + wx, cy - 6); g.rotate(v * 2600 / 20); g.fillStyle = '#15141A'; g.beginPath(); g.arc(0, 0, 20, 0, 7); g.fill();
+    g.fillStyle = CREAM; g.beginPath(); g.arc(0, 0, 8, 0, 7); g.fill(); g.fillStyle = '#15141A'; g.fillRect(-1.5, -8, 3, 16); g.restore();
+  }
+  // Controls
+  const shade = g.createLinearGradient(0, y + h - 150, 0, y + h); shade.addColorStop(0, 'rgba(10,9,14,0)'); shade.addColorStop(1, 'rgba(10,9,14,.9)');
+  g.fillStyle = shade; g.fillRect(x, y + h - 150, w, 150);
+  g.restore();
+  const by = y + h - 40, x0 = x + 104, x1 = x + w - 236, back = t > 13.8 && t < 14.6;
+  arrows(x + 54, by, 1.75, '#fff', back ? -1 : 1);
+  g.lineCap = 'round'; g.lineWidth = 10; g.strokeStyle = 'rgba(255,255,255,.3)'; g.beginPath(); g.moveTo(x0, by); g.lineTo(x1, by); g.stroke();
+  g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(x0, by); g.lineTo(lerp(x0, x1, v), by); g.stroke();
+  label(`${clock(v * 200)} / 3:20`, x + w - 32, by + 1, 38, 600, '#fff', 'right');
+  g.restore();
+}
+function sceneFacts(t) {
+  g.fillStyle = INK; g.fillRect(0, 0, W, H);
+  const out = 19.62;
+  const line = (a, b, y, t0) => {
+    rise(a, LEFT, y, 128, 700, CREAM, t, t0, { stagger: .018, out });
+    rise(b, LEFT + 4, y + 78, 50, 400, '#B9B5C4', t, t0 + .14, { stagger: .006, out: out + .04 });
+  };
+  line('1% steps', 'for volume and brightness', 740, 16.35);
+  line('No mouse drift', 'the pointer stays where it was', 1010, 17.2);
+  line('Under 40 KB', 'tiny, free and open source', 1280, 18.05);
+}
+function sceneEnd(t) {
+  g.fillStyle = INK; g.fillRect(0, 0, W, H);
+  g.font = `750 118px ${FONT}`; g.letterSpacing = `${-118 * .025}px`;
+  const w = g.measureText('Touchpad Slider').width; g.letterSpacing = '0px';
+  rise('Touchpad Slider', (W - w) / 2, 960, 118, 750, CREAM, t, 20.25);
+  g.save(); g.globalAlpha = inOut(span(t, 20.9, 21.5));
+  label('Volume, brightness and skipping,', W / 2, 1082, 54, 400, CREAM, 'center');
+  label('right on your trackpad.', W / 2, 1152, 54, 400, CREAM, 'center');
+  g.restore();
+  const p = outBack(span(t, 21.4, 21.9));
+  if (p > 0) {
+    g.save(); g.globalAlpha = span(t, 21.4, 21.6); g.translate(W / 2, 1312); g.scale(lerp(.85, 1, p), lerp(.85, 1, p));
+    rr(-390, -50, 480, 100, 50); g.fillStyle = CREAM; g.fill();
+    label('Windows 10 and 11', -150, 1, 46, 600, INK, 'center');
+    rr(120, -50, 270, 100, 50); g.fillStyle = YELLOW; g.fill();
+    label('Linux', 255, 1, 46, 700, INK, 'center'); g.restore();
+  }
+  g.save(); g.globalAlpha = inOut(span(t, 21.9, 22.4));
+  label('Free. Link in bio.', W / 2, 1450, 58, 700, ORANGE, 'center'); g.restore();
+}
+
+// ---------- a line of dialogue ----------
+function say(text, y, t, t0, out, fill = CREAM, ink = INK) {
+  const p = outBack(span(t, t0, t0 + .32)), q = 1 - span(t, out, out + .1);
+  if (t < t0 || q <= 0) return;
+  g.save(); g.font = `650 54px ${FONT}`;
+  const w = g.measureText(text).width + 84, h = 108;
+  g.globalAlpha = span(t, t0, t0 + .08) * q;
+  g.translate(LEFT, y + h); g.scale(lerp(.7, 1, p), lerp(.7, 1, p));   // grows out of its tail
+  g.shadowColor = 'rgba(0,0,0,.25)'; g.shadowBlur = 36; g.shadowOffsetY = 14;
+  g.fillStyle = fill; g.beginPath(); g.roundRect(0, -h, w, h, 40); g.moveTo(34, -30); g.lineTo(92, -4); g.lineTo(26, 28); g.closePath(); g.fill('nonzero');
+  g.restore();
+  g.save(); g.globalAlpha = span(t, t0 + .06, t0 + .16) * q; label(text, LEFT + 42, y + h / 2 + 1, 54, 650, ink); g.restore();
+}
+
+// ---------- opening: the old way ----------
+const TAPS = [.25, .6, .95, 1.3];
+function sceneOld(t) {
+  g.fillStyle = INK; g.fillRect(0, 0, W, H);
+  rise('Still tapping', LEFT, 560, 146, 600, CREAM, t, -1, { out: 1.72 });
+  rise('volume keys?', LEFT, 715, 146, 800, ORANGE, t, -1, { out: 1.76 });
+  const down = Math.max(0, ...TAPS.map(a => t < a ? 0 : t < a + .07 ? (t - a) / .07 : 1 - span(t, a + .07, a + .24)));
+  const fall = Math.pow(span(t, 1.6, 2), 2);
+  for (let i = 0; i < 3; i++) {
+    const hit = i === 2 ? down : 0, x = LEFT + i * 296, y = 900 + fall * (1150 + i * 120);
+    g.save(); g.translate(x + 134, y + 134); g.rotate(fall * [-.7, .3, .8][i]);
+    rr(-134, -134 + 22, 268, 268, 44); g.fillStyle = '#08080A'; g.fill();
+    rr(-134, -134 + hit * 18, 268, 260, 44); g.fillStyle = mix('#33323C', '#4A4854', hit); g.fill();
+    speaker(i ? -18 : -24, hit * 18 - 6, 4.2, CREAM, [0, .2, 1][i]);
+    if (i === 0) { g.strokeStyle = CREAM; g.lineWidth = 10; g.lineCap = 'round'; g.beginPath(); g.moveTo(24, -26); g.lineTo(62, 14); g.moveTo(62, -26); g.lineTo(24, 14); g.stroke(); }
+    g.restore();
+  }
+  const f = 1 - span(t, 1.5, 1.65);
+  if (f > 0) { g.save(); g.globalAlpha = f; g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 30; g.beginPath(); g.arc(LEFT + 592 + 190, 1110 + down * 16, 62 - down * 8, 0, 7); g.fillStyle = '#fff'; g.fill(); g.restore(); }
+  say('There\'s an easier way.', 1290, t, .75, 1.68);
+}
+
+// ---------- Linux ----------
+const COMMAND = 'python3 touchpad-slider.py --install';
+const typed = t => Math.floor(COMMAND.length * span(t, 23.05, 24.15));
+function penguin(x, y, s, t) {   // stands with its feet at x, y
+  const p = outBack(span(t, 22.7, 23.1)); if (p <= 0) return;
+  const oval = (cx, cy, rx, ry, color, turn = 0) => { g.fillStyle = color; g.beginPath(); g.ellipse(cx, cy, rx, ry, turn, 0, 7); g.fill(); };
+  const wave = t > 24.45 ? Math.sin((t - 24.45) * 14) * .35 - 1.5 : 0, blink = Math.abs(t - 23.7) < .06 || Math.abs(t - 25.2) < .06 ? .12 : 1;
+  g.save(); g.beginPath(); g.rect(0, 0, W, y + 3); g.clip();
+  g.translate(x, y + (1 - p) * 260); g.scale(s, s);
+  g.save(); g.translate(-56, -118); g.rotate(.25); oval(0, 34, 15, 46, INK); g.restore();
+  g.save(); g.translate(56, -122); g.rotate(-.25 + wave); oval(0, 34, 15, 46, INK); g.restore();
+  oval(0, -88, 66, 86, INK); oval(0, -160, 50, 50, INK);
+  oval(0, -74, 46, 64, '#fff'); oval(-18, -158, 22, 25, '#fff'); oval(18, -158, 22, 25, '#fff');
+  oval(-13, -160, 7, 9 * blink, INK); oval(13, -160, 7, 9 * blink, INK);
+  g.fillStyle = ORANGE; g.beginPath(); g.moveTo(-15, -146); g.quadraticCurveTo(0, -153, 15, -146); g.lineTo(0, -127); g.closePath(); g.fill();
+  oval(-27, -4, 28, 12, ORANGE); oval(27, -4, 28, 12, ORANGE);
+  g.restore();
+}
+function sceneLinux(t) {
+  g.fillStyle = YELLOW; g.fillRect(0, 0, W, H);
+  rise('Linux user?', LEFT - 4, 680, 158, 800, INK, t, 22.12);
+  rise('Now available', LEFT + 4, 800, 72, 600, INK, t, 22.45, { stagger: .012 });
+  rise('for Linux too', LEFT + 4, 884, 72, 600, INK, t, 22.6, { stagger: .012 });
+  const y = 960, h = 330;
+  penguin(842, y - 9, 1.12, t);
+  g.save(); g.shadowColor = 'rgba(0,0,0,.3)'; g.shadowBlur = 60; g.shadowOffsetY = 26;
+  rr(LEFT, y, 860, h, 30); g.fillStyle = INK; g.fill(); g.restore();
+  g.fillStyle = '#2B2A33'; rr(LEFT, y, 860, 68, [30, 30, 0, 0]); g.fill();
+  [ORANGE, YELLOW, BLUE].forEach((c, i) => { g.fillStyle = c; g.beginPath(); g.arc(LEFT + 44 + i * 38, y + 34, 11, 0, 7); g.fill(); });
+  g.save(); g.font = '600 34px "Cascadia Mono","Consolas"'; g.textBaseline = 'middle';
+  const n = typed(t), line = '$ ' + COMMAND.slice(0, n);
+  g.fillStyle = ORANGE; g.fillText('$', LEFT + 34, y + 140); g.fillStyle = CREAM; g.fillText('  ' + COMMAND.slice(0, n), LEFT + 34, y + 140);
+  if (t < 24.4 && (n < COMMAND.length || Math.floor(t * 4) % 2)) g.fillRect(LEFT + 38 + g.measureText(line).width, y + 120, 18, 40);
+  if (t > 24.45) { g.fillStyle = YELLOW; g.fillText('Installed and running.', LEFT + 34, y + 220); }
+  g.restore();
+  say('Same 3 sliders. Same trackpad.', 1385, t, 24.65, 99);
+}
+
+// ---------- one frame ----------
+// The original scenes keep their own clock: 2 seconds behind, then 6 once the Linux scene has played.
+const body = t => t < 25.7 ? Math.min(t - 2, 19.7) : t - 6;
+const SCENES = [
+  [0, t => t < 2 ? sceneOld(t) : sceneHook(t - 2)], [6, t => sceneVolume(t - 2), 'right'], [10, t => sceneBright(t - 2), 'left'],
+  [14, t => sceneSeek(t - 2), 'bottom'], [18, t => sceneFacts(t - 2), 'top'], [22, sceneLinux, 'right'], [26, t => sceneEnd(t - 6), 'bottom'],
+];
+function frame(t) {
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.letterSpacing = '0px';
+  let i = 0;
+  while (i + 1 < SCENES.length && t >= SCENES[i + 1][0] + .3) i++;
+  SCENES[i][1](t);
+  const next = SCENES[i + 1];
+  if (next) {   // the next colour sweeps in from the edge it belongs to
+    const p = inOut(span(t, next[0] - .3, next[0] + .3));
+    if (next[2] && p > 0) {
+      g.save(); g.beginPath();
+      if (next[2] === 'right') g.rect(W * (1 - p), 0, W * p, H);
+      if (next[2] === 'left') g.rect(0, 0, W * p, H);
+      if (next[2] === 'bottom') g.rect(0, H * (1 - p), W, H * p);
+      if (next[2] === 'top') g.rect(0, 0, W, H * p);
+      g.clip(); next[1](t); g.restore();
+    }
+  }
+  if (t >= 2) { drawPad(body(t)); drawFinger(body(t)); }
+}
+
+// ---------- soundtrack: 120 bpm, made here from scratch ----------
+window.levels = { volume, bright, seek };
+async function soundtrack() {
+  const volume = t => window.levels.volume(t - 2), bright = t => window.levels.bright(t - 2), seek = t => window.levels.seek(t - 2);   // same clock as the picture
+  const SR = 48000, ac = new OfflineAudioContext(2, SR * LENGTH, SR);
+  const out = ac.createGain(); out.connect(ac.destination);
+  const music = ac.createGain(), tone = ac.createBiquadFilter(), duck = ac.createGain(), fx = ac.createGain();
+  tone.type = 'lowpass'; tone.Q.value = .8;
+  duck.connect(tone); tone.connect(music); music.connect(out); fx.connect(out);
+  const drums = ac.createGain(); drums.connect(tone);
+  // The music obeys the sliders: volume changes loudness, brightness opens the filter.
+  for (let t = 0; t < LENGTH; t += .02) {
+    const inV = span(t, 6.3, 6.6) * (1 - span(t, 9.5, 9.9)), inB = span(t, 10.3, 10.6) * (1 - span(t, 13.5, 13.9));
+    const intro = lerp(900, 16000, Math.pow(span(t, 0, 4), 2));
+    music.gain.linearRampToValueAtTime(lerp(1, lerp(.03, 1.1, Math.pow(volume(t), 1.3)), inV) * (1 - inOut(span(t, 28.6, 29.9))), t);
+    tone.frequency.linearRampToValueAtTime(lerp(intro, 260 * Math.pow(60, bright(t)), inB), t);
+  }
+  const noise = ac.createBuffer(1, SR * 2, SR), nd = noise.getChannelData(0);
+  let seed = 7; for (let i = 0; i < nd.length; i++) { seed = (seed * 16807) % 2147483647; nd[i] = seed / 1073741823.5 - 1; }
+  const env = (node, t, a, peak, d) => { node.gain.setValueAtTime(.0001, t); node.gain.linearRampToValueAtTime(peak, t + a); node.gain.exponentialRampToValueAtTime(.0001, t + a + d); };
+  const osc = (type, f, t, len, peak, a, to, pan = 0, sustain = false) => {
+    const o = ac.createOscillator(), v = ac.createGain(), p = ac.createStereoPanner(); o.type = type; o.frequency.value = f; p.pan.value = pan;
+    if (sustain) { v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(peak, t + a); v.gain.setValueAtTime(peak, t + len * .55); v.gain.linearRampToValueAtTime(0, t + len); }
+    else env(v, t, a, peak, len);
+    o.connect(v); v.connect(p); p.connect(to); o.start(t); o.stop(t + a + len + .05); return o;
+  };
+  const hiss = (t, len, peak, type, f, q, to, a = .002) => {
+    const s = ac.createBufferSource(), b = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = noise; b.type = type; b.frequency.value = f; b.Q.value = q;
+    env(v, t, a, peak, len); s.connect(b); b.connect(v); v.connect(to); s.start(t, (t * .37) % 1); s.stop(t + a + len + .05); return b;
+  };
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  // Echo for the plucks
+  const send = ac.createGain(), echo = ac.createDelay(1), fb = ac.createGain(); send.gain.value = .32; echo.delayTime.value = .375; fb.gain.value = .38;
+  send.connect(echo); echo.connect(fb); fb.connect(echo); echo.connect(duck);
+  const chords = [[53, 57, 60, 64], [55, 59, 62, 66], [57, 60, 64, 67], [52, 55, 59, 62]];   // Fmaj7 Gmaj7 Am7 Em7
+  const order = [0, 2, 1, 3, 2, 0, 3, 1];
+  for (let bar = 0; bar < 14; bar++) {
+    const t0 = bar * 2, ch = chords[bar % 4], last = bar === 13;
+    ch.forEach((m, i) => { for (const d of [-.06, .06]) { const o = osc('sawtooth', hz(m + d), t0, last ? 3.8 : 1.98, last ? .02 : .026, .05, duck, (i - 1.5) * .35, true); o.detune.value = d * 40; } });
+    if (last) { osc('sine', hz(ch[0] - 24), t0, 3.6, .11, .01, duck, 0, true); [12, 16, 19, 24, 28].forEach((n, i) => { osc('triangle', hz(ch[0] + n), t0 + i * .125, .7, .1, .003, duck, i % 2 ? .4 : -.4); osc('triangle', hz(ch[0] + n), t0 + i * .125, .5, .06, .003, send); }); break; }
+    for (let i = 0; i < 16; i++) {
+      const t = t0 + i * .125, m = ch[order[i % 8]] + (i % 8 > 4 ? 24 : 12), p = i % 4 === 0 ? .1 : .062;
+      const pan = i % 2 ? .4 : -.4; osc('triangle', hz(m), t, .2, p, .003, duck, pan); osc('triangle', hz(m), t, .14, p * .5, .003, send, pan);
+    }
+    if (bar >= 2) {
+      for (let i = 0; i < 8; i++) if (![0, 4].includes(i)) osc('triangle', hz(ch[0] - 24 + (i === 7 ? 12 : 0)), t0 + i * .25, .2, .24, .006, duck);
+      for (let b = 0; b < 4; b++) {
+        const t = t0 + b * .5, k = osc('sine', 150, t, .3, .6, .001, drums); k.frequency.setValueAtTime(150, t); k.frequency.exponentialRampToValueAtTime(46, t + .11);
+        duck.gain.setValueAtTime(.45, t); duck.gain.linearRampToValueAtTime(1, t + .26);
+        hiss(t + .25, .05, .15, 'highpass', 8000, .7, drums);
+        if (bar >= 3 && b % 2) { hiss(t, .16, .34, 'bandpass', 1700, .9, drums); hiss(t + .012, .1, .2, 'bandpass', 2600, .9, drums); }
+        if (bar >= 3) for (const s of [.125, .375]) hiss(t + s, .025, .055, 'highpass', 9500, .7, drums);
+      }
+    }
+  }
+  // Riser into the drop, then a sweep for every colour change
+  for (const [t, len] of [[1.5, .5], [3.2, .8], [5.5, .5], [9.5, .5], [13.5, .5], [17.5, .5], [21.5, .5], [25.5, .5]]) {
+    const b = hiss(t, .14, .2, 'bandpass', 500, 1.1, fx, len); b.frequency.setValueAtTime(400, t); b.frequency.exponentialRampToValueAtTime(5200, t + len);
+  }
+  [4, 4.5, 5].forEach((t, i) => osc('sine', hz([76, 79, 84][i]), t, .5, .16, .003, fx, [.5, -.5, 0][i]));   // each edge lights up
+  [18.35, 19.2, 20.05].forEach((t, i) => osc('sine', hz([72, 76, 79][i]), t, .35, .11, .003, fx));
+  // Fine ticks as each slider passes a mark
+  for (const [f, a, b, pan] of [[volume, 6.6, 9.5, .5], [bright, 10.6, 13.5, -.5], [seek, 14.6, 17.5, 0]])
+    for (let t = a, n = Math.floor(f(a) * 20); t < b; t += .004) { const k = Math.floor(f(t) * 20); if (k !== n) { n = k; osc('sine', 1500 + k * 55, t, .028, .07, .001, fx, pan); } }
+  // Keys clacking, a pop for each line of dialogue, and the command being typed
+  for (const t of TAPS) { hiss(t, .035, .5, 'bandpass', 2400, .8, fx); osc('sine', 190, t, .06, .3, .001, fx); hiss(t + .13, .02, .2, 'bandpass', 3600, .8, fx); }
+  for (const t of [.75, 6.55, 7.8, 10.55, 11.8, 14.55, 15.8, 16.75, 24.65]) { const o = osc('sine', 420, t, .09, .15, .002, fx); o.frequency.setValueAtTime(420, t); o.frequency.exponentialRampToValueAtTime(900, t + .07); }
+  for (let t = 23.05, n = 0; t < 24.2; t += .004) if (typed(t) !== n) { n = typed(t); if (n % 2) hiss(t, .014, .13, 'bandpass', 3000 + n * 137 % 900, 1.2, fx); }
+  [79, 84].forEach((m, i) => osc('sine', hz(m), 24.45 + i * .1, .3, .13, .003, fx));
+  const buf = await ac.startRendering();
+  // Gentle limiter, then lift to just under full scale
+  let peak = 0; const ch = [buf.getChannelData(0), buf.getChannelData(1)];
+  for (const c of ch) for (let i = 0; i < c.length; i++) { c[i] = Math.tanh(c[i] * 2.7); peak = Math.max(peak, Math.abs(c[i])); }
+  let sum = 0; for (const c of ch) for (let i = 0; i < c.length; i++) { c[i] *= .89 / peak; sum += c[i] * c[i]; }
+  return { buf, info: { loudness: (10 * Math.log10(sum / (2 * ch[0].length))).toFixed(1) + ' dB average', peak: '-1.0 dB' } };
+}
+
+// ---------- jobs, driven by render.js ----------
+const post = (path, body) => fetch(path, { method: 'POST', body });
+async function stills(times, cols, scale) {
+  const w = Math.round(W * scale), h = Math.round(H * scale), sheet = new OffscreenCanvas(cols * w, Math.ceil(times.length / cols) * h), s = sheet.getContext('2d');
+  s.imageSmoothingQuality = 'high';
+  times.forEach((t, i) => { frame(t); s.drawImage(cv, (i % cols) * w, Math.floor(i / cols) * h, w, h); });
+  await post('/file?name=' + (new URLSearchParams(location.search).get('name') || 'stills.png'), await sheet.convertToBlob({ type: 'image/png' }));
+}
+async function render() {
+  let config;
+  for (const codec of ['avc1.64002A', 'avc1.640033', 'avc1.4D002A', 'avc1.42002A']) for (const hardwareAcceleration of ['prefer-software', 'no-preference', 'prefer-hardware']) {
+    const c = { codec, width: W, height: H, bitrate: 24e6, framerate: FPS, hardwareAcceleration, latencyMode: 'quality', avc: { format: 'avc' } };
+    if (!config && (await VideoEncoder.isConfigSupported(c)).supported) config = c;
+  }
+  if (!config) throw new Error('No H.264 encoder');
+  const video = [], audio = [], meta = { fps: FPS, width: W, height: H, codec: config.codec, mode: config.hardwareAcceleration };
+  const b64 = d => btoa(String.fromCharCode(...new Uint8Array(d.buffer || d, d.byteOffset || 0, d.byteLength)));
+  let failed;
+  const take = (list, key) => (chunk, m) => {
+    const d = new Uint8Array(chunk.byteLength); chunk.copyTo(d); list.push({ d, key: chunk.type === 'key', ts: chunk.timestamp });
+    if (m && m.decoderConfig && m.decoderConfig.description && !meta[key]) meta[key] = b64(m.decoderConfig.description);
+  };
+  const ve = new VideoEncoder({ output: take(video, 'avcC'), error: e => failed = e }); ve.configure(config);
+  for (let i = 0; i < FPS * LENGTH; i++) {
+    if (failed) throw failed;
+    frame(i / FPS);
+    const f = new VideoFrame(cv, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+    ve.encode(f, { keyFrame: i % FPS === 0 }); f.close();
+    while (ve.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 2));
+    if (i % 240 === 0) await post('/log', `frame ${i} of ${FPS * LENGTH}`);
+  }
+  await ve.flush();
+  const { buf, info } = await soundtrack(); meta.sound = info;
+  const ae = new AudioEncoder({ output: take(audio, 'asc'), error: e => failed = e });
+  ae.configure({ codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 192000 });
+  for (let i = 0; i < buf.length; i += 4800) {
+    const n = Math.min(4800, buf.length - i), d = new Float32Array(n * 2);
+    d.set(buf.getChannelData(0).subarray(i, i + n), 0); d.set(buf.getChannelData(1).subarray(i, i + n), n);
+    const a = new AudioData({ format: 'f32-planar', sampleRate: 48000, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(i * 1e6 / 48000), data: d });
+    ae.encode(a); a.close();
+  }
+  await ae.flush();
+  if (failed) throw failed;
+  for (const [name, list] of [['video', video], ['audio', audio]]) {
+    meta[name] = list.map(c => [c.d.length, c.key ? 1 : 0, c.ts]);
+    await post('/part?name=' + name, new Blob(list.map(c => c.d)));
+  }
+  await post('/mux', JSON.stringify(meta));
+}
+// Opens the finished file, compares it with the original drawing and checks the sound.
+async function verify(times) {
+  const v = document.createElement('video'); v.src = '/out.mp4'; v.muted = true;
+  await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('The video does not open: ' + v.error.message)); });
+  const s = .3, w = W * s, h = H * s, sheet = new OffscreenCanvas(times.length * w, h * 2), c = sheet.getContext('2d', { willReadFrequently: true }), diffs = [];
+  for (let i = 0; i < times.length; i++) {
+    const t = (Math.round(times[i] * FPS) + .5) / FPS;
+    await new Promise(r => { v.onseeked = r; v.currentTime = t; });
+    frame(Math.round(times[i] * FPS) / FPS); c.drawImage(cv, i * w, 0, w, h); c.drawImage(v, i * w, h, w, h);
+    const a = c.getImageData(i * w, 0, w, h).data, b = c.getImageData(i * w, h, w, h).data; let d = 0;
+    for (let k = 0; k < a.length; k++) d += Math.abs(a[k] - b[k]); diffs.push((d / a.length).toFixed(2));
+  }
+  const ac = new OfflineAudioContext(2, 48000, 48000), snd = await ac.decodeAudioData(await (await fetch('/out.mp4')).arrayBuffer());
+  const x = snd.getChannelData(0), loud = [], inVolume = []; for (let q = 13; q < 19; q++) { let e = 0; for (let k = 0; k < 24000; k++) e += x[q * 24000 + k] ** 2; inVolume.push(Math.round(10 * Math.log10(e / 24000 + 1e-9))); } for (let q = 0; q < LENGTH; q++) { let e = 0; for (let k = 0; k < 48000; k++) e += (x[q * 48000 + k] || 0) ** 2; loud.push(Math.round(10 * Math.log10(e / 48000 + 1e-9))); }
+  await post('/file?name=verify.png', await sheet.convertToBlob({ type: 'image/png' }));
+  await post('/log', JSON.stringify({ size: v.videoWidth + 'x' + v.videoHeight, seconds: v.duration, audioSeconds: snd.duration, 'colour difference (0-255)': diffs, 'loudness each second (dB)': loud, 'volume scene, each half second from 6.5s': inVolume }));
+}
+(async () => {
+  const q = new URLSearchParams(location.search), job = q.get('job');
+  if (!job) { const t0 = performance.now(); (function play() { frame((performance.now() - t0) / 1000 % LENGTH); requestAnimationFrame(play); })(); return; }
+  try {
+    const times = (q.get('t') || '').split(',').filter(Boolean).map(Number);
+    if (job === 'stills') await stills(times, +(q.get('cols') || 6), +(q.get('scale') || .3));
+    if (job === 'render') await render();
+    if (job === 'verify') await verify(times);
+    await post('/done', 'ok');
+  } catch (e) { await post('/done', 'ERROR ' + (e.stack || e)); }
+})();
+</script>

@@ -4,8 +4,8 @@
 //   node render.js verify 1,6,10              -> compares the finished video with the original drawing
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), { spawn } = require('child_process');
 const [job = 'render', times = '', cols = '6', scale = '0.3', name = 'stills.png'] = process.argv.slice(2);
-const PAGE = process.env.PROMO_PAGE || 'promo';   // set PROMO_PAGE=story for the story video
-const OUT = path.join(__dirname, '..', { promo: 'Touchpad_Slider_Instagram_Reel.mp4', story: 'Touchpad_Slider_Story_Reel.mp4' }[PAGE]);
+const PAGE = process.env.PROMO_PAGE || 'promo';   // set PROMO_PAGE=story or linux for the other videos
+const OUT = path.join(__dirname, '..', { promo: 'Touchpad_Slider_Instagram_Reel.mp4', story: 'Touchpad_Slider_Story_Reel.mp4', linux: 'Touchpad_Slider_Linux_Reel.mp4' }[PAGE]);
 const WORK = process.env.PROMO_WORK || fs.mkdtempSync(path.join(os.tmpdir(), 'promo-'));
 const parts = {};
 
