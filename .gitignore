@@ -1,0 +1,3 @@
+# Built files are shared through GitHub Releases
+*.exe
+*.zip
