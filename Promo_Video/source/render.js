@@ -4,8 +4,8 @@
 //   node render.js verify 1,6,10              -> compares the finished video with the original drawing
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), { spawn } = require('child_process');
 const [job = 'render', times = '', cols = '6', scale = '0.3', name = 'stills.png'] = process.argv.slice(2);
-const PAGE = process.env.PROMO_PAGE || 'promo';   // set PROMO_PAGE=story or linux for the other videos
-const OUT = path.join(__dirname, '..', { promo: 'Touchpad_Slider_Instagram_Reel.mp4', story: 'Touchpad_Slider_Story_Reel.mp4', linux: 'Touchpad_Slider_Linux_Reel.mp4' }[PAGE]);
+const PAGE = process.env.PROMO_PAGE || 'promo';   // set PROMO_PAGE=story, linux or linux_voice for the other videos
+const OUT = path.join(__dirname, '..', { promo: 'Touchpad_Slider_Instagram_Reel.mp4', story: 'Touchpad_Slider_Story_Reel.mp4', linux: 'Touchpad_Slider_Linux_Reel.mp4', linux_voice: 'Touchpad_Slider_Linux_Voice_Reel.mp4' }[PAGE]);
 const WORK = process.env.PROMO_WORK || fs.mkdtempSync(path.join(os.tmpdir(), 'promo-'));
 const parts = {};
 
@@ -59,7 +59,7 @@ function finish(code) {
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost'), body = [];
   if (req.method === 'GET') {
-    const file = url.pathname === '/' ? path.join(__dirname, PAGE + '.html') : url.pathname === '/out.mp4' ? OUT : null;
+    const file = url.pathname === '/' ? path.join(__dirname, PAGE.replace('_voice', '') + '.html') : url.pathname === '/voice' ? path.join(__dirname, 'Voice_Katie.mp3') : url.pathname === '/out.mp4' ? OUT : null;
     if (!file || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
     const size = fs.statSync(file).size, type = file.endsWith('.mp4') ? 'video/mp4' : 'text/html; charset=utf-8', r = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
     if (r) {
@@ -87,7 +87,7 @@ const server = http.createServer((req, res) => {
 });
 server.listen(0, '127.0.0.1', () => {
   const edge = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].map(p => path.join(p, 'Microsoft/Edge/Application/msedge.exe')).find(fs.existsSync);
-  const q = new URLSearchParams({ job, t: times, cols, scale, name });
+  const q = new URLSearchParams({ job, t: times, cols, scale, name, ...(PAGE.endsWith('_voice') && { voice: 1 }) });
   browser = spawn(edge, ['--headless=new', `--user-data-dir=${path.join(WORK, 'browser-' + process.pid)}`, '--no-first-run', '--disable-extensions', '--disable-background-timer-throttling', '--force-color-profile=srgb', '--autoplay-policy=no-user-gesture-required', `http://localhost:${server.address().port}/?${q}`], { stdio: 'ignore' });
 });
 setTimeout(() => { console.log('ERROR timed out'); finish(1); }, 9 * 60 * 1000);

@@ -390,6 +390,31 @@ function frame(t) {
 }
 
 // ---------- soundtrack: 120 bpm, made here from scratch ----------
+// The voice-over version: where each line is in the recording, and when it is spoken in the video.
+const VOICE = new URLSearchParams(location.search).has('voice');
+const LINES = [[.09, 1.66, .15], [3.45, 5.9, 2.35], [6.96, 9.76, 6.35], [10.87, 13.86, 10.3], [14.85, 18.04, 14.2], [19.09, 22.61, 18.3], [23.62, 26.38, 22.4], [27.38, 30.46, 26.35]];
+async function voiceTrack(length) {
+  const SR = 48000, all = await (await fetch('/voice')).arrayBuffer(), x = (await new OfflineAudioContext(1, SR, SR).decodeAudioData(all)).getChannelData(0), v = new Float32Array(length);
+  for (const [from, to, at] of LINES) {
+    const a = Math.round((from - .05) * SR), n = Math.round((to - from + .15) * SR), o = Math.round((at - .05) * SR), fade = SR * .03;
+    for (let i = 0; i < n && a + i < x.length; i++) v[o + i] += x[a + i] * Math.min(1, i / fade, (n - i) / fade);
+  }
+  let peak = 0; for (const s of v) peak = Math.max(peak, Math.abs(s));
+  for (let i = 0; i < v.length; i++) v[i] = Math.tanh(v[i] / peak * 1.6) / Math.tanh(1.6) * .8;
+  return v;
+}
+// Lowers the music around each line and adds the voice on top. Returns how far the voice stands out, in dB.
+async function addVoice(ch) {
+  const SR = 48000, v = await voiceTrack(ch[0].length), low = .24;
+  const quiet = i => { const t = i / SR; return Math.max(...LINES.map(([a, b, at]) => Math.min(span(t, at - .18, at - .02), 1 - span(t, at + b - a + .05, at + b - a + .4)))); };
+  const stats = LINES.map(() => [0, 0]); let peak = 0;
+  for (let i = 0; i < v.length; i++) {
+    const k = 1 - (1 - low) * inOut(quiet(i)), t = i / SR, l = LINES.findIndex(([a, b, at]) => t >= at && t < at + b - a);
+    for (const c of ch) { c[i] *= k; if (l >= 0) { stats[l][0] += v[i] ** 2; stats[l][1] += c[i] ** 2; } c[i] += v[i]; peak = Math.max(peak, Math.abs(c[i])); }
+  }
+  for (const c of ch) for (let i = 0; i < c.length; i++) c[i] *= .89 / peak;
+  return stats.map(([a, b]) => +(10 * Math.log10(a / b)).toFixed(1));
+}
 window.levels = { volume, bright, seek };
 async function soundtrack() {
   const volume = t => window.levels.volume(t - 2), bright = t => window.levels.bright(t - 2), seek = t => window.levels.seek(t - 2);   // same clock as the picture
@@ -462,8 +487,10 @@ async function soundtrack() {
   // Gentle limiter, then lift to just under full scale
   let peak = 0; const ch = [buf.getChannelData(0), buf.getChannelData(1)];
   for (const c of ch) for (let i = 0; i < c.length; i++) { c[i] = Math.tanh(c[i] * 2.7); peak = Math.max(peak, Math.abs(c[i])); }
-  let sum = 0; for (const c of ch) for (let i = 0; i < c.length; i++) { c[i] *= .89 / peak; sum += c[i] * c[i]; }
-  return { buf, info: { loudness: (10 * Math.log10(sum / (2 * ch[0].length))).toFixed(1) + ' dB average', peak: '-1.0 dB' } };
+  for (const c of ch) for (let i = 0; i < c.length; i++) c[i] *= .89 / peak;
+  const above = VOICE ? await addVoice(ch) : undefined;
+  let sum = 0; for (const c of ch) for (const s of c) sum += s * s;
+  return { buf, info: { loudness: (10 * Math.log10(sum / (2 * ch[0].length))).toFixed(1) + ' dB average', peak: '-1.0 dB', 'voice above music (dB)': above } };
 }
 
 // ---------- jobs, driven by render.js ----------
@@ -529,6 +556,14 @@ async function verify(times) {
   }
   const ac = new OfflineAudioContext(2, 48000, 48000), snd = await ac.decodeAudioData(await (await fetch('/out.mp4')).arrayBuffer());
   const x = snd.getChannelData(0), loud = [], inVolume = []; for (let q = 13; q < 19; q++) { let e = 0; for (let k = 0; k < 24000; k++) e += x[q * 24000 + k] ** 2; inVolume.push(Math.round(10 * Math.log10(e / 24000 + 1e-9))); } for (let q = 0; q < LENGTH; q++) { let e = 0; for (let k = 0; k < 48000; k++) e += (x[q * 48000 + k] || 0) ** 2; loud.push(Math.round(10 * Math.log10(e / 48000 + 1e-9))); }
+  if (VOICE) {   // is each line really where it should be in the finished file?
+    const v = await voiceTrack(x.length), late = LINES.map(([a, b, at]) => {
+      let best = 0, lag = 0; const s = Math.round(at * 48000), n = Math.round((b - a) * 48000);
+      for (let d = -4800; d <= 4800; d += 8) { let c = 0, p = 0, q = 0; for (let i = s; i < s + n; i += 7) { const y = x[i + d] || 0; c += v[i] * y; p += v[i] ** 2; q += y * y; } c /= Math.sqrt(p * q) + 1e-9; if (c > best) { best = c; lag = d; } }
+      return `${(lag / 48).toFixed(1)} ms, match ${best.toFixed(2)}`;
+    });
+    await post('/log', 'voice lines, offset from plan: ' + late.join(' | '));
+  }
   await post('/file?name=verify.png', await sheet.convertToBlob({ type: 'image/png' }));
   await post('/log', JSON.stringify({ size: v.videoWidth + 'x' + v.videoHeight, seconds: v.duration, audioSeconds: snd.duration, 'colour difference (0-255)': diffs, 'loudness each second (dB)': loud, 'volume scene, each half second from 6.5s': inVolume }));
 }

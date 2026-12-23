@@ -4,3 +4,6 @@
 *.zip
 
 __pycache__/
+
+# Raw voice recordings stay on this computer
+*.mp3
