@@ -1,10 +1,12 @@
 # Touchpad Slider: volume, brightness and video control for Windows and Linux
 
+[![Total downloads](https://img.shields.io/github/downloads/eldhosekroy/touchpad-slider/total?label=downloads&color=FF5A36)](https://github.com/eldhosekroy/touchpad-slider/releases/latest)
+
 Control volume, brightness and video playback by sliding a finger along the edge of your laptop touchpad (trackpad). Small, free and open source.
 
 | System | Get it | Auto-start |
 |---|---|---|
-| **Windows 10 and 11** | [**⬇ Download TouchpadSlider.exe**](https://github.com/eldhosekroy/touchpad-slider/raw/main/TouchpadSlider.exe) | [Set up in 3 steps](#start-automatically-with-windows) |
+| **Windows 10 and 11** | [**⬇ Download TouchpadSlider.exe**](https://github.com/eldhosekroy/touchpad-slider/releases/latest/download/TouchpadSlider.exe) | [Set up in 3 steps](#start-automatically-with-windows) |
 | **Linux** | [Install with two commands](#linux) | Set up for you by the installer |
 
 <img src="Promo_Video/Cover_Image.png" alt="Touchpad Slider: give your touchpad 3 sliders" width="300">
@@ -28,7 +30,7 @@ Control volume, brightness and video playback by sliding a finger along the edge
 
 ### Install
 
-1. Download [`TouchpadSlider.exe`](https://github.com/eldhosekroy/touchpad-slider/raw/main/TouchpadSlider.exe) (under 40 KB, no installer).
+1. Download [`TouchpadSlider.exe`](https://github.com/eldhosekroy/touchpad-slider/releases/latest/download/TouchpadSlider.exe) (under 40 KB, no installer).
 2. Move it to a folder where you will keep it, then double-click it. An "i" icon appears near the clock.
 3. Put one finger on the far right edge of the touchpad and slide up or down. The normal Windows volume pop-up shows the level.
 
@@ -64,7 +66,7 @@ Right-click the "i" icon near the clock, choose **Exit**, then delete `TouchpadS
 Run these as your normal user, without `sudo`:
 
 ```sh
-curl -LO https://github.com/eldhosekroy/touchpad-slider/raw/main/Linux/touchpad-slider.py
+curl -LO https://github.com/eldhosekroy/touchpad-slider/releases/latest/download/touchpad-slider.py
 python3 touchpad-slider.py --install
 ```
 
