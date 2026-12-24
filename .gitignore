@@ -1,4 +1,4 @@
-# The app itself is included; the zip is shared through GitHub Releases
+# The app itself is included; zips are not
 *.exe
 !/TouchpadSlider.exe
 *.zip

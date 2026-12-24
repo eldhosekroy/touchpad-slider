@@ -34,8 +34,6 @@ Control volume, brightness and video playback by sliding a finger along the edge
 2. Move it to a folder where you will keep it, then double-click it. An "i" icon appears near the clock.
 3. Put one finger on the far right edge of the touchpad and slide up or down. The normal Windows volume pop-up shows the level.
 
-Prefer a zip? Get `TouchpadSlider.zip` from [Releases](../../releases/latest).
-
 Windows may warn that the app is from an unknown publisher, because it isn't signed. You can read all the code in [`TouchpadSlider.cs`](TouchpadSlider.cs) and build it yourself.
 
 ### Start automatically with Windows
