@@ -763,12 +763,32 @@ def check():
     return 0 if ok else 1
 
 
+# The same picture as Logo/logo.svg, kept here so the app stays a single file.
+LOGO = """\
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<title>Touchpad Slider</title>
+<clipPath id="pad"><rect x="8" y="8" width="240" height="240" rx="56"/></clipPath>
+<g clip-path="url(#pad)">
+<path d="M8 8h240v240H8z" fill="#25232D"/>
+<path d="M8 8h56v174H8z" fill="#FFC62E"/>
+<path d="M192 8h56v174h-56z" fill="#FF5A36"/>
+<path d="M8 192h240v56H8z" fill="#4A6CFF"/>
+</g>
+<g fill="#FFF5E6">
+<circle cx="36" cy="128" r="19"/>
+<circle cx="220" cy="84" r="19"/>
+<circle cx="148" cy="220" r="19"/>
+</g>
+</svg>
+"""
+
+
 def user_files():
     home = os.path.expanduser("~")
     config = os.environ.get("XDG_CONFIG_HOME") or home + "/.config"
     data = os.environ.get("XDG_DATA_HOME") or home + "/.local/share"
-    return (home + "/.local/bin/" + NAME, config + "/autostart/" + NAME + ".desktop",
-            data + "/applications/" + NAME + ".desktop")
+    return (home + "/.local/bin/" + NAME, data + "/icons/hicolor/scalable/apps/" + NAME + ".svg",
+            config + "/autostart/" + NAME + ".desktop", data + "/applications/" + NAME + ".desktop")
 
 
 def as_admin(script, *arguments):
@@ -780,7 +800,7 @@ def as_admin(script, *arguments):
 
 
 def install():
-    program, *entries = user_files()
+    program, logo, *entries = user_files()
     if not shutil.which("busctl"):
         raise Failed("This needs systemd (the busctl command was not found).")
     if not find_touchpads():
@@ -793,12 +813,15 @@ def install():
         os.makedirs(os.path.dirname(program), exist_ok=True)
         shutil.copyfile(__file__, program)
     os.chmod(program, 0o755)
+    os.makedirs(os.path.dirname(logo), exist_ok=True)
+    with open(logo, "w") as f:
+        f.write(LOGO)
     for path in entries:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:
             f.write("[Desktop Entry]\nType=Application\nName=Touchpad Slider\n"
                     "Comment=Volume, brightness and video control from the touchpad edges\n"
-                    'Exec="%s"\nIcon=input-touchpad\nTerminal=false\nCategories=Utility;\n' % program)
+                    'Exec="%s"\nIcon=%s\nTerminal=false\nCategories=Utility;\n' % (program, logo))
     for _ in range(20):
         if any(os.access(p, os.R_OK | os.W_OK) for p in find_touchpads()):
             subprocess.Popen([sys.executable, program], start_new_session=True, stdin=subprocess.DEVNULL,

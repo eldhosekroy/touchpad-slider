@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<title>Touchpad Slider</title>
+<clipPath id="pad"><rect x="8" y="8" width="240" height="240" rx="56"/></clipPath>
+<g clip-path="url(#pad)">
+<path d="M8 8h240v240H8z" fill="#25232D"/>
+<path d="M8 8h56v174H8z" fill="#FFC62E"/>
+<path d="M192 8h56v174h-56z" fill="#FF5A36"/>
+<path d="M8 192h240v56H8z" fill="#4A6CFF"/>
+</g>
+<g fill="#FFF5E6">
+<circle cx="36" cy="128" r="19"/>
+<circle cx="220" cy="84" r="19"/>
+<circle cx="148" cy="220" r="19"/>
+</g>
+</svg>

@@ -12,7 +12,7 @@ NEEDS
 INSTALL
   1. Right-click the zip file and choose "Extract All".
   2. Move TouchpadSlider.exe to a folder where you will keep it.
-  3. Double-click TouchpadSlider.exe. An "i" icon appears near the clock.
+  3. Double-click TouchpadSlider.exe. Its icon appears near the clock.
   Windows may warn that the app is from an unknown publisher, because it is
   not signed. Only continue if you trust the person who sent it to you.
   On a work computer, ask your IT team first.
@@ -22,5 +22,5 @@ START WITH WINDOWS (optional)
   2. Put a shortcut to TouchpadSlider.exe in the folder that opens.
 
 REMOVE
-  1. Right-click the "i" icon near the clock and choose Exit.
+  1. Right-click its icon near the clock and choose Exit.
   2. Delete TouchpadSlider.exe, and the startup shortcut if you made one.

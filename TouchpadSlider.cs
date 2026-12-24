@@ -3,7 +3,7 @@
 //
 // Build (PowerShell):
 //   $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"; $wm = "$env:WINDIR\System32\WinMetadata"
-//   & "$fw\csc.exe" /target:winexe /platform:x64 /out:TouchpadSlider.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Management.dll "/r:$wm\Windows.Foundation.winmd" "/r:$wm\Windows.Media.winmd" "/r:$fw\System.Runtime.dll" "/r:$fw\System.Runtime.WindowsRuntime.dll" TouchpadSlider.cs
+//   & "$fw\csc.exe" /target:winexe /platform:x64 /out:TouchpadSlider.exe /win32icon:Logo\logo.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Management.dll "/r:$wm\Windows.Foundation.winmd" "/r:$wm\Windows.Media.winmd" "/r:$fw\System.Runtime.dll" "/r:$fw\System.Runtime.WindowsRuntime.dll" TouchpadSlider.cs
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -794,7 +794,7 @@ static class Program
             Indicator indicator = new Indicator();
             indicator.Connect();
             NotifyIcon icon = new NotifyIcon();
-            icon.Icon = SystemIcons.Information;
+            icon.Icon = Logo();
             icon.Text = "Touchpad Slider: right volume, left brightness, bottom seek";
             icon.ContextMenu = new ContextMenu(new[] { new MenuItem("Exit", delegate { Application.Exit(); }) });
             icon.Visible = true;
@@ -802,6 +802,14 @@ static class Program
             finally { window.Stop(); icon.Visible = false; icon.Dispose(); }
         }
         return 0;
+    }
+
+    // The logo is built into the app. 32512 is the number the compiler gives it; Windows picks the best size.
+    static Icon Logo()
+    {
+        Size size = SystemInformation.SmallIconSize;
+        IntPtr handle = Native.LoadImage(Native.GetModuleHandle(null), new IntPtr(32512), 1, size.Width, size.Height, 0);
+        return handle == IntPtr.Zero ? SystemIcons.Information : Icon.FromHandle(handle);
     }
 
     // Plays a slide on the real volume and brightness, saves a picture of each pop-up, then restores both.
@@ -1006,6 +1014,8 @@ static class Native
     [DllImport("user32.dll")] public static extern bool ClipCursor(ref RECT r);
     [DllImport("user32.dll", EntryPoint = "ClipCursor")] public static extern bool ClipCursorOff(IntPtr none);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr GetModuleHandle(string name);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr LoadImage(IntPtr module, IntPtr name, uint type, int width, int height, uint flags);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
     [DllImport("hid.dll")] public static extern int HidP_GetCaps(IntPtr pre, [Out] ushort[] caps);

@@ -6,6 +6,7 @@ the slot is named only when it changes, and a grab hides events from every other
 import importlib.util
 import json
 import os
+import tempfile
 import time
 import unittest
 from unittest import mock
@@ -479,6 +480,31 @@ class PopupTest(unittest.TestCase):
         self.assertIn("1:01:40 / 2:00:00", call)
         self.assertEqual(popup.notification, 12)     # the next one replaces this one
         self.assertEqual(self.shown("KDE", [other], "volume", 5)[0][9], "Notify")   # KDE's own is missing
+
+
+class InstallTest(unittest.TestCase):
+    def test_logo_and_entries_come_and_go(self):
+        with open(os.path.join(HERE, "..", "Logo", "logo.svg")) as f:
+            self.assertEqual(app.LOGO, f.read())
+        with tempfile.TemporaryDirectory() as home, \
+                mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": home + "/config", "XDG_DATA_HOME": home + "/data"}), \
+                mock.patch.object(app.os.path, "expanduser", lambda p: home), \
+                mock.patch.object(app.os, "access", lambda *a: True), \
+                mock.patch.object(app.shutil, "which", lambda name: name), \
+                mock.patch.object(app.subprocess, "Popen"), mock.patch("builtins.print"), \
+                mock.patch.multiple(app, find_touchpads=lambda: ["pad"], as_admin=lambda *a: True, stop=lambda: False):
+            self.assertEqual(app.install(), 0)
+            program, logo, *entries = app.user_files()
+            with open(logo) as f:
+                self.assertEqual(f.read(), app.LOGO)
+            self.assertEqual(len(entries), 2)
+            for path in entries:
+                with open(path) as f:
+                    text = f.read()
+                self.assertIn("\nIcon=%s\n" % logo, text)
+                self.assertIn('\nExec="%s"\n' % program, text)
+            self.assertEqual(app.uninstall(), 0)
+            self.assertEqual([f for _, _, files in os.walk(home) for f in files], [])
 
 
 if __name__ == "__main__":

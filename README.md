@@ -1,3 +1,5 @@
+<img src="Logo/logo.png" alt="Touchpad Slider logo" width="120">
+
 # Touchpad Slider: volume, brightness and video control for Windows and Linux
 
 [![Total downloads](https://img.shields.io/github/downloads/eldhosekroy/touchpad-slider/total?label=downloads&color=FF5A36)](https://github.com/eldhosekroy/touchpad-slider/releases/latest)
@@ -30,8 +32,8 @@ Control volume, brightness and video playback by sliding a finger along the edge
 
 ### Install
 
-1. Download [`TouchpadSlider.exe`](https://github.com/eldhosekroy/touchpad-slider/releases/latest/download/TouchpadSlider.exe) (under 40 KB, no installer).
-2. Move it to a folder where you will keep it, then double-click it. An "i" icon appears near the clock.
+1. Download [`TouchpadSlider.exe`](https://github.com/eldhosekroy/touchpad-slider/releases/latest/download/TouchpadSlider.exe) (under 100 KB, no installer).
+2. Move it to a folder where you will keep it, then double-click it. Its icon, a small touchpad with yellow, orange and blue edges, appears near the clock.
 3. Put one finger on the far right edge of the touchpad and slide up or down. The normal Windows volume pop-up shows the level.
 
 Windows may warn that the app is from an unknown publisher, because it isn't signed. You can read all the code in [`TouchpadSlider.cs`](TouchpadSlider.cs) and build it yourself.
@@ -46,7 +48,7 @@ Do this once, and the app starts every time you sign in:
 
 ### Remove
 
-Right-click the "i" icon near the clock, choose **Exit**, then delete `TouchpadSlider.exe` and its startup shortcut.
+Right-click the app's icon near the clock, choose **Exit**, then delete `TouchpadSlider.exe` and its startup shortcut.
 
 ### What you need
 
