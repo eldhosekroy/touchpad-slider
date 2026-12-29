@@ -1,18 +1,25 @@
-# Builds and tests the Mac app on one of GitHub's Macs. The result is under Actions > the run > Artifacts.
+# Builds and tests the Mac app on one of GitHub's Macs.
+# When a release is published, the app is added to it. Otherwise it is under Actions > the run > Artifacts.
 name: Mac app
 on:
   push:
+    branches: [main]
     paths: ['Mac/**', 'Logo/**', '.github/workflows/mac.yml']
+  release:
+    types: [published]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write     # to add the app to a release
 jobs:
   build:
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: sh Mac/build.sh
+      - name: Build and test
+        run: |
+          case "$GITHUB_REF" in refs/tags/v*) export VERSION="${GITHUB_REF_NAME#v}";; esac
+          sh Mac/build.sh
       - name: Start the app briefly
         run: |
           Mac/build/TouchpadSlider.app/Contents/MacOS/TouchpadSlider --check || true
@@ -20,10 +27,16 @@ jobs:
           sleep 8
           kill -0 $app
           kill $app
+      - name: Add the app to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" Mac/build/TouchpadSlider-Mac.zip --clobber
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: github.event_name != 'release'
         with:
           name: TouchpadSlider-Mac
+          retention-days: 7
           path: |
             Mac/build/TouchpadSlider-Mac.zip
             Mac/build/popups.png
