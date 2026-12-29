@@ -1,6 +1,6 @@
 <img src="Logo/logo.png" alt="Touchpad Slider logo" width="120">
 
-# Touchpad Slider: volume, brightness and video control for Windows and Linux
+# Touchpad Slider: volume, brightness and video control for Windows, Mac and Linux
 
 [![Total downloads](https://img.shields.io/github/downloads/eldhosekroy/touchpad-slider/total?label=downloads&color=FF5A36)](https://github.com/eldhosekroy/touchpad-slider/releases/latest)
 
@@ -9,6 +9,7 @@ Control volume, brightness and video playback by sliding a finger along the edge
 | System | Get it | Auto-start |
 |---|---|---|
 | **Windows 10 and 11** | [**⬇ Download TouchpadSlider.exe**](https://github.com/eldhosekroy/touchpad-slider/releases/latest/download/TouchpadSlider.exe) | [Turn on with two clicks](#start-automatically-with-windows) |
+| **Mac**, macOS 13 or later | [**⬇ Download TouchpadSlider-Mac.zip**](https://github.com/eldhosekroy/touchpad-slider/releases/latest/download/TouchpadSlider-Mac.zip) | [Turn on with two clicks](#start-automatically-with-mac) |
 | **Linux** | [Install with two commands](#linux) | Set up for you by the installer |
 
 <img src="Promo_Video/Cover_Image.png" alt="Touchpad Slider: give your touchpad 3 sliders" width="300">
@@ -59,6 +60,34 @@ Right-click the app's icon near the clock. If **Start with Windows** is ticked, 
 
 - The Windows volume and brightness pop-ups are opened in a way Microsoft doesn't document, so an update could change that. The app then shows its own.
 
+## Mac
+
+### Install
+
+1. Download [`TouchpadSlider-Mac.zip`](https://github.com/eldhosekroy/touchpad-slider/releases/latest/download/TouchpadSlider-Mac.zip) (for both Apple and Intel Macs) and open it.
+2. Move **TouchpadSlider** to **Applications**, then open it. Its icon appears in the menu bar.
+3. Put one finger on the far right edge of the trackpad and slide up or down.
+
+macOS may block the app the first time, because it isn't registered with Apple. If you trust it, go to **System Settings > Privacy & Security** and choose **Open Anyway**. You can read all the code in [`TouchpadSlider.swift`](Mac/TouchpadSlider.swift) and build it yourself.
+
+### Start automatically with Mac
+
+Click the app's icon in the menu bar and choose **Start at Login**. Choose it again to turn it off.
+
+### Remove
+
+Click the app's icon in the menu bar. If **Start at Login** is ticked, choose it to turn it off. Then click the icon again, choose **Quit Touchpad Slider**, and move the app from **Applications** to the Bin.
+
+### What you need
+
+- macOS 13 or later
+- A MacBook, or a Magic Trackpad for volume and video control
+
+### Known limits
+
+- Apple has no official way to read the whole trackpad, set the brightness or move another app's playback. The app uses features Apple doesn't document, so a macOS update could break some of them.
+- The app shows its own pop-up instead of the Mac's.
+
 ## Linux
 
 ### Install
@@ -101,18 +130,24 @@ Most desktop Linux systems already have the software. The app is written for bot
 - KDE Plasma and Cinnamon show their own volume and brightness pop-ups. GNOME doesn't let other apps open its pop-up, so there, and on other desktops, you get a small notification.
 - There is no tray icon. Use the commands above.
 
-## Limits on both systems
+## Limits on all systems
 
 - Brightness works on the built-in screen only, not on external monitors.
 - Skipping works in players that let the system change their position. Some, such as live streams, don't.
 
 ## Something not working?
 
-Open an [issue](../../issues) with your laptop model, your system version, and which edge doesn't work. On Linux, add what `--check` printed.
+Open an [issue](../../issues) with your laptop model, your system version, and which edge doesn't work. On Linux, add what `--check` printed. On a Mac, run this in Terminal and add what it prints:
+
+```sh
+/Applications/TouchpadSlider.app/Contents/MacOS/TouchpadSlider --check
+```
 
 ## For developers
 
 **Windows:** no extra tools are needed, because Windows includes the compiler. The build commands are at the top of [`TouchpadSlider.cs`](TouchpadSlider.cs). Run `TouchpadSlider.exe --check` to test it. The check changes your brightness by 1% for a moment, then puts it back.
+
+**Mac:** run `sh Mac/build.sh` on a Mac with Xcode's command line tools. It also runs the tests. GitHub does the same after each change, and adds the app to each release.
 
 **Linux:** there is nothing to build. Run `python3 Linux/test_touchpad_slider.py` to test the logic. It needs no touchpad and changes nothing.
 
