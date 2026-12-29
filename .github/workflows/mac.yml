@@ -7,11 +7,36 @@ on:
     paths: ['Mac/**', 'Logo/**', '.github/workflows/mac.yml']
   release:
     types: [published]
+  # By hand: builds the app, or, with both boxes filled in, adds an earlier build to a release.
+  # That helps when GitHub has no free Mac at the time of a release.
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to add the app to, such as v1.2.0
+      run:
+        description: Number of the earlier run that built it (from its web address)
 permissions:
   contents: write     # to add the app to a release
+  actions: read       # to fetch an earlier build
 jobs:
+  attach:
+    if: github.event_name == 'workflow_dispatch' && inputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      RUN: ${{ inputs.run }}
+    steps:
+      - name: Check that the build passed and used the release's code
+        run: |
+          gh run view "$RUN" --json conclusion,headSha --jq '.conclusion + " " + .headSha' | tee build.txt
+          echo "success $(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" | cmp - build.txt
+      - run: gh run download "$RUN" --name TouchpadSlider-Mac --dir app
+      - run: gh release upload "$TAG" app/TouchpadSlider-Mac.zip --clobber
   build:
+    if: github.event_name != 'workflow_dispatch' || inputs.tag == ''
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
