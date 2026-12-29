@@ -13,6 +13,7 @@ using System.Management;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 using Windows.Media.Control;
 
 static class Settings
@@ -772,6 +773,40 @@ class TouchWindow : NativeWindow
     }
 }
 
+// Starts the app at sign-in, for this user only.
+static class Startup
+{
+    const string Name = "TouchpadSlider", Base = @"Software\Microsoft\Windows\CurrentVersion\";
+    const string Run = Base + "Run", Approved = Base + @"Explorer\StartupApproved\Run";
+
+    static string Command { get { return "\"" + typeof(Startup).Assembly.Location + "\""; } }
+
+    static object Read(string key)
+    {
+        using (RegistryKey k = Registry.CurrentUser.OpenSubKey(key)) return k == null ? null : k.GetValue(Name);
+    }
+
+    // Off when the entry is for another copy of the app, or was switched off in Settings or Task Manager (odd first byte).
+    public static bool On
+    {
+        get
+        {
+            byte[] approved = Read(Approved) as byte[];
+            return string.Equals(Read(Run) as string, Command, StringComparison.OrdinalIgnoreCase)
+                && (approved == null || approved.Length == 0 || approved[0] % 2 == 0);
+        }
+    }
+
+    public static void Set(bool on)
+    {
+        using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Run))
+            if (on) k.SetValue(Name, Command); else k.DeleteValue(Name, false);
+        // Forget an earlier choice in Settings, or it would keep the app off.
+        using (RegistryKey k = Registry.CurrentUser.OpenSubKey(Approved, true))
+            if (k != null) k.DeleteValue(Name, false);
+    }
+}
+
 static class Program
 {
     [STAThread]
@@ -796,12 +831,26 @@ static class Program
             NotifyIcon icon = new NotifyIcon();
             icon.Icon = Logo();
             icon.Text = "Touchpad Slider: right volume, left brightness, bottom seek";
-            icon.ContextMenu = new ContextMenu(new[] { new MenuItem("Exit", delegate { Application.Exit(); }) });
+            icon.ContextMenu = TrayMenu();
             icon.Visible = true;
             try { Application.Run(); }
             finally { window.Stop(); icon.Visible = false; icon.Dispose(); }
         }
         return 0;
+    }
+
+    static ContextMenu TrayMenu()
+    {
+        MenuItem startup = new MenuItem("Start with Windows");
+        startup.Click += delegate
+        {
+            try { Startup.Set(!Startup.On); }
+            catch (Exception e) { MessageBox.Show("Windows didn't allow this change.\n\n" + e.Message, "Touchpad Slider"); }
+        };
+        ContextMenu menu = new ContextMenu(new[] { startup, new MenuItem("-"), new MenuItem("Exit", delegate { Application.Exit(); }) });
+        // Read again each time, because it can also be changed in Windows Settings.
+        menu.Popup += delegate { startup.Checked = Startup.On; };
+        return menu;
     }
 
     // The logo is built into the app. 32512 is the number the compiler gives it; Windows picks the best size.

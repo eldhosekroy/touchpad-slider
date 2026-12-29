@@ -8,7 +8,7 @@ Control volume, brightness and video playback by sliding a finger along the edge
 
 | System | Get it | Auto-start |
 |---|---|---|
-| **Windows 10 and 11** | [**⬇ Download TouchpadSlider.exe**](https://github.com/eldhosekroy/touchpad-slider/releases/latest/download/TouchpadSlider.exe) | [Set up in 3 steps](#start-automatically-with-windows) |
+| **Windows 10 and 11** | [**⬇ Download TouchpadSlider.exe**](https://github.com/eldhosekroy/touchpad-slider/releases/latest/download/TouchpadSlider.exe) | [Turn on with two clicks](#start-automatically-with-windows) |
 | **Linux** | [Install with two commands](#linux) | Set up for you by the installer |
 
 <img src="Promo_Video/Cover_Image.png" alt="Touchpad Slider: give your touchpad 3 sliders" width="300">
@@ -40,15 +40,15 @@ Windows may warn that the app is from an unknown publisher, because it isn't sig
 
 ### Start automatically with Windows
 
-Do this once, and the app starts every time you sign in:
+Right-click the app's icon near the clock and choose **Start with Windows**. Now the app starts every time you sign in.
 
-1. Press **Windows + R**, type `shell:startup` and press **Enter**. A folder opens.
-2. Hold **Alt** and drag `TouchpadSlider.exe` into that folder. This makes a shortcut and leaves the app where it is.
-3. Done. To turn auto-start off, delete that shortcut.
+- To turn it off, choose **Start with Windows** again.
+- If you move `TouchpadSlider.exe` to another folder, open it there and turn this on again.
+- If you made a startup shortcut for an older version, delete it: press **Windows + R**, type `shell:startup` and press **Enter** to find it.
 
 ### Remove
 
-Right-click the app's icon near the clock, choose **Exit**, then delete `TouchpadSlider.exe` and its startup shortcut.
+Right-click the app's icon near the clock. If **Start with Windows** is ticked, choose it to turn it off. Then right-click again, choose **Exit**, and delete `TouchpadSlider.exe`.
 
 ### What you need
 
