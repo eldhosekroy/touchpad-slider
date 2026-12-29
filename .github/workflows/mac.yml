@@ -1,0 +1,29 @@
+# Builds and tests the Mac app on one of GitHub's Macs. The result is under Actions > the run > Artifacts.
+name: Mac app
+on:
+  push:
+    paths: ['Mac/**', 'Logo/**', '.github/workflows/mac.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh Mac/build.sh
+      - name: Start the app briefly
+        run: |
+          Mac/build/TouchpadSlider.app/Contents/MacOS/TouchpadSlider --check || true
+          Mac/build/TouchpadSlider.app/Contents/MacOS/TouchpadSlider & app=$!
+          sleep 8
+          kill -0 $app
+          kill $app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: TouchpadSlider-Mac
+          path: |
+            Mac/build/TouchpadSlider-Mac.zip
+            Mac/build/popups.png

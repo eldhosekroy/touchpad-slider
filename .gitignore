@@ -7,3 +7,6 @@ __pycache__/
 
 # Raw voice recordings stay on this computer
 *.mp3
+
+# Mac build results
+Mac/build/
